@@ -1,6 +1,6 @@
 {
-  "name": "Oryx store",
-  "description": "منصة متجر إلكتروني وجهات هبوط مغربية متطورة مع نظام الدفع عند الاستلام والربط بـ Google Sheets",
+  "name": "Komondi",
+  "description": "متجر إلكتروني مغربي لمنتجات مختارة مع الدفع عند الاستلام والتوصيل داخل المغرب.",
   "requestFramePermissions": [],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"

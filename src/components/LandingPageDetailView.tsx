@@ -5,14 +5,73 @@ import { getProductReviews } from '../utils/productReviews';
 import { createProductSnapshot, saveOrder } from '../utils/orderStorage';
 import { getSavedProducts, updateProductAsync } from '../utils/productStorage';
 import { getVideoBlobUrl } from '../utils/videoDb';
-
-const isSaudiPhone = (phone: string) => /^(?:05\d{8}|0(?:11|12|13|14|16|17)\d{7})$/.test(phone);
+import { isMoroccanPhone } from '../utils/phoneValidation';
+import { VideoPoster, VideoPosterImage } from './VideoPoster';
+import { getVideoPosterCandidates } from '../utils/videoPoster';
 
 const rotateProducts = (products: Product[], seed: string): Product[] => {
   if (products.length < 2) return products;
   const hash = [...seed].reduce((value, character) => (value * 31 + character.charCodeAt(0)) >>> 0, 0);
   const offset = hash % products.length;
   return [...products.slice(offset), ...products.slice(0, offset)];
+};
+
+const getProductMainVideoUrl = (product: Product): string =>
+  product.videoUrl || product.videoUrls?.[0] || '';
+
+// Same rule as ProductCard (home page): an explicitly selected video becomes
+// the main media, and legacy products with a video but no selection also
+// default to video. Falls back to video when the product has no image at all.
+const shouldShowProductVideoAsMain = (product: Product): boolean => {
+  if (!getProductMainVideoUrl(product)) return false;
+  if (product.homeMediaTypeSelected) {
+    if (product.homeMediaType === 'video') return true;
+    const hasImage = Boolean(product.image) || (product.images || []).some(Boolean);
+    return !hasImage;
+  }
+  return true;
+};
+
+// Thumbnail for a related product: mirrors the home page card. Video products
+// show a poster image with a play badge instead of loading the video itself.
+const RelatedProductThumbnail: React.FC<{ product: Product }> = ({ product }) => {
+  const videoUrl = getProductMainVideoUrl(product);
+  const showVideo = shouldShowProductVideoAsMain(product);
+  const mediaClassName = 'w-full h-full object-cover group-hover:scale-105 transition-transform duration-300';
+
+  if (showVideo && videoUrl) {
+    return (
+      <span className="relative block h-full w-full bg-slate-100">
+        <VideoPosterImage
+          sources={getVideoPosterCandidates({
+            image: product.image,
+            images: product.images
+          })}
+          className={mediaClassName}
+          fallback={
+            <span className="flex h-full w-full items-center justify-center bg-slate-800 text-slate-400">
+              <Video className="h-10 w-10" />
+            </span>
+          }
+        />
+        <span className="absolute inset-0 bg-black/20" />
+        <span className="absolute inset-0 flex items-center justify-center">
+          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white/90 text-gold-700 shadow-lg ring-2 ring-white/40">
+            <Play className="h-5 w-5 fill-current translate-x-[1px]" />
+          </span>
+        </span>
+      </span>
+    );
+  }
+
+  return (
+    <img
+      src={product.image}
+      alt=""
+      className={mediaClassName}
+      referrerPolicy="no-referrer"
+    />
+  );
 };
 
 interface LandingPageDetailViewProps {
@@ -61,17 +120,57 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
   }, [selectedBundleIndex, product.bundles]);
 
   // Image gallery state
-  const allImages = [product.image, ...(product.images || [])].filter(Boolean);
+  const allImages = [...new Set([product.image, ...(product.images || [])].filter(Boolean))];
+  const allVideoUrls = [...new Set([product.videoUrl, ...(product.videoUrls || [])].filter((url): url is string => Boolean(url)))];
   const [activeImageIndex, setActiveImageIndex] = useState(0);
+  const [failedImageUrls, setFailedImageUrls] = useState<string[]>([]);
+  const [activeVideoIndex, setActiveVideoIndex] = useState(0);
   const [isImageViewerOpen, setIsImageViewerOpen] = useState(false);
-  const [showVideoActive, setShowVideoActive] = useState(false);
-  const [resolvedVideoUrl, setResolvedVideoUrl] = useState<string | null>(null);
+  const [showVideoActive, setShowVideoActive] = useState(() => shouldShowProductVideoAsMain(product));
+  // The video only plays after the visitor clicks its poster/play button.
+  const [isVideoPlaying, setIsVideoPlaying] = useState(false);
+  // Key resolved URLs to the product they belong to: when navigating via a
+  // related product this component is not remounted, so the previous
+  // product's video URLs must never be paired with the new product.
+  const [resolvedVideoState, setResolvedVideoState] = useState<{ productId: string; urls: (string | null)[] }>({ productId: product.id, urls: [] });
+  const resolvedVideoUrls = resolvedVideoState.productId === product.id ? resolvedVideoState.urls : [];
+  const safeActiveVideoIndex = allVideoUrls[activeVideoIndex] !== undefined ? activeVideoIndex : 0;
+  const currentVideoUrl = allVideoUrls[safeActiveVideoIndex];
+  const resolvedVideoUrl = resolvedVideoUrls[safeActiveVideoIndex];
+  const mainVideoPosterSources = getVideoPosterCandidates({
+    image: product.image,
+    images: product.images
+  });
+  const availableImages = allImages
+    .map((url, index) => ({ url, index }))
+    .filter(({ url }) => !failedImageUrls.includes(url));
+  const activeImage = availableImages.find(({ index }) => index === activeImageIndex) || availableImages[0];
 
   const showPreviousImage = () => {
-    setActiveImageIndex((currentIndex) => (currentIndex - 1 + allImages.length) % allImages.length);
+    if (availableImages.length === 0) return;
+    const activeIndex = availableImages.findIndex(({ index }) => index === activeImageIndex);
+    const previousIndex = (activeIndex - 1 + availableImages.length) % availableImages.length;
+    setActiveImageIndex(availableImages[previousIndex].index);
   };
   const showNextImage = () => {
-    setActiveImageIndex((currentIndex) => (currentIndex + 1) % allImages.length);
+    if (availableImages.length === 0) return;
+    const activeIndex = availableImages.findIndex(({ index }) => index === activeImageIndex);
+    const nextIndex = (activeIndex + 1) % availableImages.length;
+    setActiveImageIndex(availableImages[nextIndex].index);
+  };
+
+  const handleImageError = (url: string, index: number) => {
+    setFailedImageUrls(current => current.includes(url) ? current : [...current, url]);
+    if (index !== activeImageIndex) return;
+
+    const fallbackIndex = allImages.findIndex((candidate, candidateIndex) =>
+      candidateIndex !== index && !failedImageUrls.includes(candidate)
+    );
+    if (fallbackIndex >= 0) {
+      setActiveImageIndex(fallbackIndex);
+    } else if (allVideoUrls.length > 0) {
+      setShowVideoActive(true);
+    }
   };
 
   useEffect(() => {
@@ -85,23 +184,23 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isImageViewerOpen, allImages.length]);
+  }, [isImageViewerOpen, availableImages.length]);
 
+  const allVideoUrlsKey = allVideoUrls.join('\n');
   useEffect(() => {
+    let cancelled = false;
+    const productId = product.id;
     async function loadVideo() {
-      if (product.videoUrl) {
-        if (product.videoUrl.startsWith('blob-db:')) {
-          const url = await getVideoBlobUrl(product.videoUrl);
-          setResolvedVideoUrl(url);
-        } else {
-          setResolvedVideoUrl(product.videoUrl);
-        }
-      } else {
-        setResolvedVideoUrl(null);
-      }
+      const urls = await Promise.all(allVideoUrls.map(url =>
+        url.startsWith('blob-db:') ? getVideoBlobUrl(url) : Promise.resolve(url)
+      ));
+      if (!cancelled) setResolvedVideoState({ productId, urls });
     }
-    loadVideo();
-  }, [product.videoUrl]);
+    void loadVideo();
+    return () => { cancelled = true; };
+    // allVideoUrlsKey captures every URL in allVideoUrls.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [product.id, allVideoUrlsKey]);
 
   const getYouTubeEmbedUrl = (url: string) => {
     if (!url) return '';
@@ -115,7 +214,11 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
 
   useEffect(() => {
     setActiveImageIndex(0);
-    setShowVideoActive(false);
+    setFailedImageUrls([]);
+    setActiveVideoIndex(0);
+    setIsImageViewerOpen(false);
+    setShowVideoActive(shouldShowProductVideoAsMain(product));
+    setIsVideoPlaying(false);
     setCustomerReviews(getProductReviews(product));
     setReviewSubmitted(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -132,10 +235,10 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
     event.preventDefault();
     const newReview = {
       name: reviewName.trim(),
-      city: reviewCity.trim() || 'عميل من المملكة',
+      city: reviewCity.trim() || 'عميل من المغرب',
       comment: reviewComment.trim(),
       rating: reviewRating,
-      date: new Date().toLocaleDateString('ar-SA')
+      date: new Date().toLocaleDateString('ar-MA')
     };
     const updatedProduct = {
       ...product,
@@ -162,12 +265,12 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
       alert('يرجى إدخال اسمك الكامل بشكل صحيح.');
       return;
     }
-    if (!isSaudiPhone(cleanPhone)) {
-      alert('أدخل رقمًا سعوديًا صحيحًا: جوال يبدأ بـ 05 أو هاتف ثابت يبدأ بـ 011 أو 012 أو 013 أو 014 أو 016 أو 017.');
+    if (!isMoroccanPhone(cleanPhone)) {
+      alert('أدخل رقم هاتف مغربيًا صحيحًا يبدأ بـ 05 أو 06 أو 07 ويتكون من 10 أرقام.');
       return;
     }
     if (!city.trim() || city.trim().length < 2) {
-      alert('يرجى إدخال المحافظة أو العنوان الكامل بالمملكة.');
+      alert('يرجى إدخال المدينة والعنوان الكامل في المغرب.');
       return;
     }
     const orderQuantity = selectedBundleIndex !== null && product.bundles && product.bundles[selectedBundleIndex]
@@ -232,21 +335,36 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
 
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
         {relatedProducts.map((rel) => (
-          <article key={rel.id} className="bg-slate-50 border border-slate-200 rounded-lg p-2 flex flex-col justify-between group hover:border-emerald-400 transition-colors text-right">
+          <article
+            key={rel.id}
+            onClick={() => onRelatedProductSelect(rel.id)}
+            className="bg-slate-50 border border-slate-200 rounded-lg p-2 flex flex-col justify-between group hover:border-gold-400 transition-colors text-right cursor-pointer"
+          >
             <div className="space-y-1.5">
               <button
                 type="button"
-                onClick={() => onRelatedProductSelect(rel.id)}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onRelatedProductSelect(rel.id);
+                }}
                 aria-label={`شاهد المنتج: ${rel.title}`}
-                className="relative block aspect-square w-full rounded-md overflow-hidden bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-600"
+                className="relative block aspect-square w-full rounded-md overflow-hidden bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold-600"
               >
-                <img src={rel.image} alt="" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" referrerPolicy="no-referrer" />
+                <RelatedProductThumbnail product={rel} />
+                {shouldShowProductVideoAsMain(rel) && (
+                  <span className="absolute inset-0 flex items-center justify-center bg-black/25">
+                    <Play className="h-8 w-8 fill-white text-white drop-shadow" />
+                  </span>
+                )}
               </button>
-              <h5 className="font-extrabold text-slate-900 text-xs sm:text-sm line-clamp-2 leading-snug">
+              <h5 className="font-extrabold text-slate-900 text-xs sm:text-sm line-clamp-2 leading-snug transition-colors group-hover:text-gold-700">
                 <button
                   type="button"
-                  onClick={() => onRelatedProductSelect(rel.id)}
-                  className="text-right focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-600"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onRelatedProductSelect(rel.id);
+                  }}
+                  className="text-right focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold-600"
                 >
                   {rel.title}
                 </button>
@@ -254,13 +372,16 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
             </div>
 
             <div className="pt-1.5 mt-1 border-t border-slate-200 flex items-center justify-between gap-1">
-              <span className="text-sm sm:text-base font-black text-emerald-700 whitespace-nowrap">
-                {rel.price} ر.س
+              <span className="text-sm sm:text-base font-black text-gold-700 whitespace-nowrap">
+                {rel.price} د.م.
               </span>
               <button
                 type="button"
-                onClick={() => onRelatedProductSelect(rel.id)}
-                className="min-h-9 px-2.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs transition-colors shrink-0"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onRelatedProductSelect(rel.id);
+                }}
+                className="lux-cta min-h-9 px-2.5 rounded-md font-extrabold text-xs shrink-0"
               >
                 شاهد المنتج
               </button>
@@ -275,15 +396,15 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
     <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900 animate-fadeIn" dir="rtl">
       
       {/* 1. Top Announcement Bar */}
-      <div className="overflow-hidden border-b border-amber-400/20 bg-slate-900 py-2.5 text-sm font-bold text-amber-300 shadow-xs" dir="ltr">
+      <div className="lux-panel overflow-hidden border-b py-2.5 text-sm font-bold text-gold-800 shadow-xs" dir="ltr">
         <div className="announcement-marquee-track inline-flex w-max">
           <div className="announcement-marquee-group inline-flex shrink-0 items-center gap-80 whitespace-nowrap pe-80" dir="ltr">
-            <span dir="rtl">🚚 توصيل مجاني لجميع محافظات المملكة</span>
+            <span dir="rtl">🚚 توصيل إلى مختلف مدن المغرب</span>
             <span dir="rtl">💵 الدفع عند الاستلام بعد معاينة طلبك</span>
             <span dir="rtl">⚡ طلبك يوصلك لباب البيت بسرعة وأمان</span>
           </div>
           <div className="announcement-marquee-group inline-flex shrink-0 items-center gap-80 whitespace-nowrap pe-80" dir="ltr" aria-hidden="true">
-            <span dir="rtl">🚚 توصيل مجاني لجميع محافظات المملكة</span>
+            <span dir="rtl">🚚 توصيل إلى مختلف مدن المغرب</span>
             <span dir="rtl">💵 الدفع عند الاستلام بعد معاينة طلبك</span>
             <span dir="rtl">⚡ طلبك يوصلك لباب البيت بسرعة وأمان</span>
           </div>
@@ -299,27 +420,45 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
 
           const gallerySection = (
             <div className="relative w-full bg-white p-2.5 sm:p-3 rounded-xl border border-slate-200 shadow-xs flex flex-col gap-2.5 lg:flex-row-reverse lg:items-stretch lg:gap-3">
-              <div className={`relative w-full lg:flex-1 lg:min-w-0 ${showVideoActive && resolvedVideoUrl ? 'aspect-video max-h-[70vh] lg:max-h-[460px]' : 'aspect-[4/3] lg:h-[min(54vh,460px)]'} bg-slate-50 rounded-lg overflow-hidden border border-slate-200 mx-auto`}>
-                {showVideoActive && resolvedVideoUrl ? (
-                  product.videoUrl?.includes('youtube.com') || product.videoUrl?.includes('youtu.be') ? (
-                    <iframe
-                      src={getYouTubeEmbedUrl(product.videoUrl)}
-                      className="w-full h-full border-0"
-                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                      allowFullScreen
-                    ></iframe>
+              <div className={`relative w-full lg:flex-1 lg:min-w-0 ${showVideoActive ? 'aspect-video max-h-[70vh] lg:max-h-[460px]' : 'aspect-[4/3] lg:h-[min(54vh,460px)]'} bg-slate-50 rounded-lg overflow-hidden border border-slate-200 mx-auto`}>
+                {showVideoActive ? (
+                  isVideoPlaying && resolvedVideoUrl ? (
+                    currentVideoUrl?.includes('youtube.com') || currentVideoUrl?.includes('youtu.be') ? (
+                      <iframe
+                        key={`${product.id}:${currentVideoUrl}`}
+                        src={getYouTubeEmbedUrl(currentVideoUrl)}
+                        className="w-full h-full border-0"
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                        allowFullScreen
+                      ></iframe>
+                    ) : (
+                      <video
+                        key={`${product.id}:${currentVideoUrl}`}
+                        src={resolvedVideoUrl}
+                        controls
+                        autoPlay
+                        muted
+                        loop
+                        playsInline
+                        className="w-full h-full object-contain"
+                      ></video>
+                    )
+                  ) : isVideoPlaying ? (
+                    <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-slate-950 text-slate-300">
+                      <Video className="h-10 w-10 animate-pulse text-gold-400" />
+                      <span className="text-xs font-bold">جاري تحضير الفيديو...</span>
+                    </div>
                   ) : (
-                    <video
-                      src={resolvedVideoUrl}
-                      controls
-                      autoPlay
-                      muted
-                      loop
-                      playsInline
-                      className="w-full h-full object-contain"
-                    ></video>
+                    <VideoPoster
+                      title={product.title}
+                      sources={mainVideoPosterSources}
+                      onPlay={() => setIsVideoPlaying(true)}
+                      variant="hero"
+                      imageFit="contain"
+                      className="bg-slate-100"
+                    />
                   )
-                ) : (
+                ) : activeImage ? (
                   <button
                     type="button"
                     onClick={() => setIsImageViewerOpen(true)}
@@ -327,8 +466,9 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
                     className="group block w-full h-full cursor-zoom-in"
                   >
                     <img
-                      src={allImages[activeImageIndex] || product.image}
+                      src={activeImage.url}
                       alt={product.title}
+                      onError={() => handleImageError(activeImage.url, activeImage.index)}
                       className="block w-full h-full object-contain object-center"
                       referrerPolicy="no-referrer"
                     />
@@ -336,10 +476,15 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
                       <ZoomIn className="h-4 w-4" /> عرض تفاصيل العرض والصور
                     </span>
                   </button>
+                ) : (
+                  <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-slate-100 text-slate-500">
+                    <Video className="h-10 w-10" />
+                    <span className="text-sm font-semibold">لا تتوفر صورة لهذا المنتج</span>
+                  </div>
                 )}
 
                 {product.oldPrice && (
-                  <div className="absolute top-3 right-3 bg-red-600 text-white text-sm font-black px-3 py-1.5 rounded-xl shadow-md z-10">
+                  <div className="absolute top-3 right-3 bg-gold-500 text-gold-950 text-sm font-black px-3 py-1.5 rounded-xl shadow-md z-10">
                     تخفيض -{Math.round(((product.oldPrice - product.price) / product.oldPrice) * 100)}%
                   </div>
                 )}
@@ -350,40 +495,62 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
               </div>
 
               {/* Thumbnails */}
-              {(allImages.length > 1 || product.videoUrl) && (
+              {(availableImages.length > 1 || allVideoUrls.length > 0) && (
                 <div className="flex items-center gap-2 overflow-x-auto py-1 justify-start lg:w-32 lg:shrink-0 lg:flex-col lg:overflow-x-hidden lg:overflow-y-auto lg:max-h-[460px] lg:rounded-lg lg:bg-slate-50 lg:p-1.5">
-                  {product.videoUrl && (
+                  {allVideoUrls.map((videoUrl, index) => (
                     <button
                       type="button"
-                      onClick={() => setShowVideoActive(true)}
+                      key={`${product.id}:video-${index}:${videoUrl}`}
+                      onClick={() => {
+                        setActiveVideoIndex(index);
+                        setShowVideoActive(true);
+                        setIsVideoPlaying(true);
+                      }}
+                      aria-label={`تشغيل الفيديو ${index + 1}`}
                       className={`w-20 h-20 sm:w-24 sm:h-24 lg:w-28 lg:h-28 rounded-lg overflow-hidden border-2 shrink-0 cursor-pointer transition-all flex flex-col items-center justify-center relative bg-slate-950 ${
-                        showVideoActive ? 'border-amber-500 ring-2 ring-amber-400' : 'border-slate-200'
+                        showVideoActive && safeActiveVideoIndex === index ? 'border-gold-500 ring-2 ring-gold-400' : 'border-slate-200'
                       }`}
                     >
-                      <div className="absolute inset-0 bg-black/45 flex items-center justify-center z-10">
-                        <Play className="w-5 h-5 text-white fill-white" />
+                      <VideoPosterImage
+                        sources={getVideoPosterCandidates({
+                          image: product.image,
+                          images: product.images
+                        })}
+                        className="absolute inset-0 h-full w-full"
+                        fallback={
+                          <span className="absolute inset-0 flex items-center justify-center bg-slate-900 text-gold-400">
+                            <Video className="h-7 w-7" />
+                          </span>
+                        }
+                      />
+                      <div className="absolute inset-0 bg-black/40 flex items-center justify-center z-10">
+                        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white/90 text-gold-700 shadow-md">
+                          <Play className="w-4 h-4 fill-current translate-x-[1px]" />
+                        </span>
                       </div>
-                      {product.image ? (
-                        <img src={product.image} alt="Video Thumbnail" className="w-full h-full object-cover opacity-65" referrerPolicy="no-referrer" />
-                      ) : (
-                        <Video className="w-5 h-5 text-amber-500" />
-                      )}
                     </button>
-                  )}
+                  ))}
 
-                  {allImages.map((imgUrl, idx) => (
+                  {availableImages.map(({ url, index }) => (
                     <button
-                      key={idx}
+                      key={url}
                       type="button"
                       onClick={() => {
-                        setActiveImageIndex(idx);
+                        setActiveImageIndex(index);
                         setShowVideoActive(false);
+                        setIsVideoPlaying(false);
                       }}
                       className={`w-20 h-20 sm:w-24 sm:h-24 lg:w-28 lg:h-28 rounded-lg overflow-hidden border-2 shrink-0 cursor-pointer transition-all ${
-                        (!showVideoActive && activeImageIndex === idx) ? 'border-emerald-600 ring-2 ring-emerald-400' : 'border-slate-200'
+                        (!showVideoActive && activeImageIndex === index) ? 'border-gold-500 ring-2 ring-gold-300' : 'border-slate-200'
                       }`}
                     >
-                      <img src={imgUrl} alt={`Thumbnail ${idx + 1}`} className="w-full h-full object-contain bg-white" referrerPolicy="no-referrer" />
+                      <img
+                        src={url}
+                        alt={`Thumbnail ${index + 1}`}
+                        onError={() => handleImageError(url, index)}
+                        className="w-full h-full object-contain bg-white"
+                        referrerPolicy="no-referrer"
+                      />
                     </button>
                   ))}
                 </div>
@@ -403,7 +570,7 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
                 <div className="flex items-start justify-between gap-4 text-white">
                   <div className="text-right">
                     <h2 className="text-base font-black sm:text-lg">{headline}</h2>
-                    <p className="mt-1 text-sm font-semibold text-amber-300">{badgeText} · {product.price} ر.س</p>
+                    <p className="mt-1 text-sm font-semibold text-gold-300">{badgeText} · {product.price} د.م.</p>
                   </div>
                   <button type="button" onClick={() => setIsImageViewerOpen(false)} aria-label="إغلاق عرض الصور" className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/10 text-white hover:bg-white/20">
                     <X className="h-5 w-5" />
@@ -411,8 +578,16 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
                 </div>
 
                 <div className="relative flex min-h-0 flex-1 items-center justify-center">
-                  <img src={allImages[activeImageIndex] || product.image} alt={`${product.title} - الصورة ${activeImageIndex + 1}`} className="max-h-[68vh] max-w-full object-contain" referrerPolicy="no-referrer" />
-                  {allImages.length > 1 && <>
+                  {activeImage && (
+                    <img
+                      src={activeImage.url}
+                      alt={`${product.title} - الصورة ${activeImage.index + 1}`}
+                      onError={() => handleImageError(activeImage.url, activeImage.index)}
+                      className="max-h-[68vh] max-w-full object-contain"
+                      referrerPolicy="no-referrer"
+                    />
+                  )}
+                  {availableImages.length > 1 && <>
                     <button type="button" onClick={showPreviousImage} aria-label="الصورة السابقة" className="absolute right-2 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full bg-black/60 text-white hover:bg-black/80 sm:right-4">
                       <ChevronRight className="h-6 w-6" />
                     </button>
@@ -423,9 +598,15 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
                 </div>
 
                 <div className="flex items-center justify-center gap-2 overflow-x-auto py-1">
-                  {allImages.map((imgUrl, index) => (
-                    <button key={`${imgUrl}-${index}`} type="button" onClick={() => setActiveImageIndex(index)} aria-label={`عرض الصورة ${index + 1}`} aria-current={activeImageIndex === index} className={`h-14 w-14 shrink-0 overflow-hidden rounded-md border-2 sm:h-16 sm:w-16 ${activeImageIndex === index ? 'border-amber-400' : 'border-white/30'}`}>
-                      <img src={imgUrl} alt="" className="h-full w-full object-cover" referrerPolicy="no-referrer" />
+                  {availableImages.map(({ url, index }) => (
+                    <button key={url} type="button" onClick={() => setActiveImageIndex(index)} aria-label={`عرض الصورة ${index + 1}`} aria-current={activeImageIndex === index} className={`h-14 w-14 shrink-0 overflow-hidden rounded-md border-2 sm:h-16 sm:w-16 ${activeImageIndex === index ? 'border-gold-400' : 'border-white/30'}`}>
+                      <img
+                        src={url}
+                        alt=""
+                        onError={() => handleImageError(url, index)}
+                        className="h-full w-full object-cover"
+                        referrerPolicy="no-referrer"
+                      />
                     </button>
                   ))}
                 </div>
@@ -436,11 +617,11 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
           const titleSection = (
             <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs space-y-2.5">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs sm:text-sm font-extrabold px-3 py-1 rounded-md bg-amber-100 text-amber-900 border border-amber-200">
+                <span className="text-xs sm:text-sm font-extrabold px-3 py-1 rounded-md bg-gold-100 text-gold-900 border border-gold-200">
                   {badgeText}
                 </span>
-                <span className="text-xs sm:text-sm font-bold text-emerald-700 bg-emerald-50 px-3 py-1 rounded-md border border-emerald-200">
-                  ✓ متوفر بالمملكة 🇸🇦
+                <span className="text-xs sm:text-sm font-bold text-gold-700 bg-gold-50 px-3 py-1 rounded-md border border-gold-200">
+                  ✓ متوفر في المغرب 🇲🇦
                 </span>
               </div>
 
@@ -449,7 +630,7 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
               </h1>
 
               {reviewStats && <div className="flex flex-wrap items-center gap-2 text-sm text-slate-600 pb-1.5 border-b border-slate-100">
-                <span className="flex items-center gap-0.5 text-amber-500" aria-label={`${reviewStats.rating.toFixed(1)} من 5 نجوم`}>
+                <span className="flex items-center gap-0.5 text-gold-500" aria-label={`${reviewStats.rating.toFixed(1)} من 5 نجوم`}>
                   {Array.from({ length: 5 }, (_, index) => <Star key={index} className={`w-4 h-4 ${index < Math.round(reviewStats.rating) ? 'fill-current' : ''}`} />)}
                 </span>
                 <span className="font-extrabold text-slate-900">{reviewStats.rating.toFixed(1)}</span>
@@ -463,16 +644,16 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
               <h3 className="font-black text-lg sm:text-xl text-slate-950 border-b border-slate-100 pb-2">
                 📝 <span>تفاصيل ومميزات المنتج:</span>
               </h3>
-              <p className="text-base text-slate-700 leading-relaxed font-normal">
+              <p className="text-base text-slate-700 leading-relaxed font-normal whitespace-pre-line">
                 {subtext}
               </p>
             </div>
           );
 
           const urgencyBar = (
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-lg border border-emerald-100 bg-emerald-50 px-3 py-2 text-xs font-semibold text-slate-700">
-              <span className="flex items-center gap-1.5"><Truck className="h-4 w-4 text-emerald-700" /> توصيل لجميع مناطق المملكة</span>
-              <span className="flex items-center gap-1.5"><ShieldCheck className="h-4 w-4 text-emerald-700" /> الدفع عند الاستلام</span>
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-lg border border-gold-200 bg-gold-50 px-3 py-2 text-xs font-semibold text-slate-700">
+              <span className="flex items-center gap-1.5"><Truck className="h-4 w-4 text-gold-700" /> توصيل إلى مختلف مدن المغرب</span>
+              <span className="flex items-center gap-1.5"><ShieldCheck className="h-4 w-4 text-gold-700" /> الدفع عند الاستلام</span>
             </div>
           );
 
@@ -480,12 +661,12 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
             <div className="space-y-3.5">
               {/* Quantity Tiers & Bundles (عروض وباقات التوفير المميزة) */}
               {product.bundles && product.bundles.length > 0 ? (
-                <div className="bg-white p-3 rounded-xl border border-emerald-300 shadow-xs space-y-2.5">
+                <div className="bg-white p-3 rounded-xl border border-gold-300 shadow-xs space-y-2.5">
                   <div className="flex items-center justify-between border-b border-slate-100 pb-2">
                     <label className="text-sm sm:text-base font-black text-slate-950 flex items-center gap-1.5">
                       🔥 <span>اختر العرض الخاص بك ووفر أكثر:</span>
                     </label>
-                    <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
+                    <span className="text-xs font-bold text-gold-700 bg-gold-50 px-2 py-0.5 rounded-md border border-gold-200">
                       توصيل مجاني 100%
                     </span>
                   </div>
@@ -505,13 +686,13 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
                           }}
                             className={`w-full text-right p-1.5 sm:p-2 rounded-lg border transition-colors flex items-center justify-between gap-2 cursor-pointer ${
                             isSelected
-                              ? 'border-emerald-600 bg-emerald-50'
-                              : 'border-slate-200 bg-slate-50/60 hover:bg-slate-100/80'
+                              ? 'border-gold-500 bg-gold-50'
+                              : 'border-slate-200 bg-slate-50/60 hover:bg-gold-50/60'
                           }`}
                         >
                           <div className="flex min-w-0 items-center gap-2">
                             <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                              isSelected ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-slate-300'
+                              isSelected ? 'border-gold-500 bg-gold-500 text-gold-950' : 'border-slate-300'
                             }`}>
                               {isSelected && <div className="w-2 h-2 rounded-full bg-white" />}
                             </div>
@@ -519,8 +700,8 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
                               <span className="font-black text-sm text-slate-950 leading-tight">{bundle.label}</span>
                               <span className="text-xs text-slate-700 font-bold inline-flex flex-wrap items-center gap-x-1">
                                 {bundle.quantity === 1 && product.oldPrice && (
-                                  <span className="text-sm sm:text-base font-extrabold text-slate-700 line-through decoration-rose-600 decoration-2">
-                                    {product.oldPrice} ر.س
+                                  <span className="text-sm sm:text-base font-extrabold text-slate-700 line-through decoration-gold-600 decoration-2">
+                                    {product.oldPrice} د.م.
                                   </span>
                                 )}
                                 <span>| الكمية: {bundle.quantity} {bundle.quantity === 1 ? 'قطعة' : bundle.quantity === 2 ? 'قطعتين' : 'قطع'}</span>
@@ -529,13 +710,13 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
                           </div>
 
                           <div dir="ltr" className="flex shrink-0 flex-col items-start gap-0.5 sm:gap-1 text-left">
-                            <span className="inline-flex flex-row-reverse items-baseline gap-1 whitespace-nowrap text-lg font-black leading-none text-emerald-700 sm:text-xl">
+                            <span className="inline-flex flex-row-reverse items-baseline gap-1 whitespace-nowrap text-lg font-black leading-none text-gold-700 sm:text-xl">
                               <span>{bundle.totalPrice}</span>
-                              <span>ر.س</span>
+                              <span>د.م.</span>
                             </span>
                             {discount > 0 ? (
-                              <span className="text-[11px] sm:text-xs font-bold text-rose-600 bg-rose-50 border border-rose-200 px-1.5 sm:px-2 py-0.5 rounded-md whitespace-nowrap">
-                                وفرت {discount} ر.س!
+                              <span className="text-[11px] sm:text-xs font-bold text-gold-800 bg-gold-50 border border-gold-200 px-1.5 sm:px-2 py-0.5 rounded-md whitespace-nowrap">
+                                وفرت {discount} د.م.!
                               </span>
                             ) : (
                               <span className="text-[11px] sm:text-xs font-bold text-slate-700 bg-slate-100 border border-slate-200 px-1.5 sm:px-2 py-0.5 rounded-md whitespace-nowrap">
@@ -554,7 +735,7 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
                     <label className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
                       🛍️ <span>حدد كمية الطلب (عدد القطع):</span>
                     </label>
-                    <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
+                    <span className="text-xs font-bold text-gold-700 bg-gold-50 px-2 py-0.5 rounded-md border border-gold-200">
                       توصيل مجاني 100%
                     </span>
                   </div>
@@ -569,7 +750,7 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
                         >
                           -
                         </button>
-                        <div className="flex-1 flex flex-col items-center justify-center py-0.5 min-w-0">
+                        <div className="flex-1 flex items-center justify-center min-w-0">
                           <input
                             type="number"
                             min="1"
@@ -578,9 +759,6 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
                             onChange={(e) => setQuantity(Math.max(1, parseInt(e.target.value) || 1))}
                             className="w-full text-center font-black text-base text-slate-900 focus:outline-none bg-transparent"
                           />
-                          <span className="text-xs font-medium text-slate-500 -mt-1 truncate px-1">
-                            {quantity === 1 ? 'قطعة واحدة' : quantity === 2 ? 'قطعتين' : 'قطع'}
-                          </span>
                         </div>
                         <button
                           type="button"
@@ -597,11 +775,11 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
                       </div>
                     </div>
 
-                    <div className="flex-1 bg-emerald-50/90 border-2 border-emerald-300/80 px-3 py-1.5 rounded-xl flex flex-col items-center justify-center text-center shadow-2xs">
-                      <span className="text-xs text-emerald-800 font-bold block">المجموع الإجمالي:</span>
-                      <div className="text-2xl font-black text-emerald-700 leading-none tracking-tight flex items-baseline justify-center gap-1 mt-0.5">
+                    <div className="flex-1 bg-gold-50/90 border-2 border-gold-300/80 px-3 py-1.5 rounded-xl flex flex-col items-center justify-center text-center shadow-2xs">
+                      <span className="text-xs text-gold-800 font-bold block">المجموع الإجمالي:</span>
+                      <div className="text-2xl font-black text-gold-700 leading-none tracking-tight flex items-baseline justify-center gap-1 mt-0.5">
                         <span>{totalPrice}</span>
-                        <span className="text-sm font-black text-emerald-600">ر.س</span>
+                        <span className="text-sm font-black text-gold-600">د.م.</span>
                       </div>
                     </div>
                   </div>
@@ -610,27 +788,27 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
 
               {/* Direct COD Order Form */}
               <div id="order-form-container" className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden w-full">
-                <div className="bg-emerald-700 text-center py-3 px-4 space-y-1">
-                  <h2 className="text-base sm:text-lg font-black text-white">استمارة الطلب السريع (الدفع عند الاستلام)</h2>
-                  <p className="text-sm text-emerald-100 font-bold leading-relaxed">أدخل معلوماتك أدناه وسنتصل بك لتأكيد طلبك وتوصيله لباب منزلك في المملكة</p>
+                <div className="lux-panel border-b-2 text-center py-3 px-4 space-y-1">
+                  <h2 className="text-base sm:text-lg font-black text-gold-950">استمارة الطلب السريع (الدفع عند الاستلام)</h2>
+                  <p className="text-sm text-gold-800 font-bold leading-relaxed">أدخل معلوماتك أدناه وسنتصل بك لتأكيد طلبك وتوصيله إلى عنوانك في المغرب</p>
                 </div>
 
                 <div className="p-3.5 sm:p-4">
                   {submitted ? (
-                    <div className="bg-emerald-950/95 border border-emerald-500/50 p-6 rounded-2xl text-center space-y-3 text-white">
-                      <div className="w-16 h-16 bg-emerald-500 text-slate-950 rounded-full flex items-center justify-center mx-auto shadow-lg">
+                    <div className="lux-panel border-2 p-6 rounded-2xl text-center space-y-3 text-gold-950">
+                      <div className="w-16 h-16 bg-lux-green text-gold-200 rounded-full flex items-center justify-center mx-auto shadow-lg">
                         <CheckCircle2 className="w-10 h-10" />
                       </div>
-                      <h3 className="text-xl font-black text-emerald-300">تم تسجيل طلبك بنجاح!</h3>
-                      <p className="text-xs text-slate-200">
-                        رقم الطلب: <span className="font-bold text-amber-400">{createdOrderCode}</span>
+                      <h3 className="text-xl font-black text-lux-green">تم تسجيل طلبك بنجاح!</h3>
+                      <p className="text-xs text-slate-600">
+                        رقم الطلب: <span className="font-bold text-gold-700">{createdOrderCode}</span>
                       </p>
-                      <p className="text-xs text-slate-300">
-                        شكراً لثقتك بنا. سيتم الاتصال بك هاتفياً قريباً لتأكيد الشحن والتوصيل المجاني داخل المملكة.
+                      <p className="text-xs text-slate-500">
+                        شكراً لثقتك بنا. سيتم الاتصال بك هاتفياً قريباً لتأكيد التوصيل داخل المغرب.
                       </p>
                       <button
                         onClick={onBack}
-                        className="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs rounded-xl shadow"
+                        className="lux-cta px-6 py-2.5 font-bold text-xs rounded-xl"
                       >
                         العودة للمتجر
                       </button>
@@ -638,7 +816,7 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
                   ) : (
                     <form onSubmit={handleSubmit} className="space-y-3">
                       <div className="min-w-0">
-                        <label className="block text-sm font-semibold text-slate-900 mb-1">الاسم الكامل <span className="text-red-500">*</span></label>
+                        <label className="block text-sm font-semibold text-slate-900 mb-1">الاسم الكامل <span className="text-gold-600">*</span></label>
                         <div className="relative">
                           <User className="absolute right-3 top-3 w-4 h-4 text-slate-500 z-10" />
                           <input
@@ -646,15 +824,15 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
                             required
                             value={fullName}
                             onChange={(e) => setFullName(e.target.value)}
-                            placeholder="مثال: سلطان القحطاني"
-                            className="w-full pr-9 pl-3 py-2.5 rounded-xl border-2 border-slate-300 text-base leading-6 font-medium text-slate-900 placeholder:text-slate-500 placeholder:font-normal bg-slate-50/60 focus:bg-white focus:border-emerald-600 focus:outline-none transition-all"
+                            placeholder="مثال: محمد العلوي"
+                            className="w-full pr-9 pl-3 py-2.5 rounded-xl border-2 border-slate-300 text-base leading-6 font-medium text-slate-900 placeholder:text-slate-500 placeholder:font-normal bg-slate-50/60 focus:bg-white focus:border-gold-500 focus:outline-none transition-all"
                           />
                         </div>
                       </div>
 
                       <div className="min-w-0">
                         <div className="flex items-center justify-between mb-1">
-                          <label className="block text-sm font-semibold text-slate-900">رقم الهاتف <span className="text-red-500">*</span></label>
+                          <label className="block text-sm font-semibold text-slate-900">رقم الهاتف <span className="text-gold-600">*</span></label>
                         </div>
                         <div className="relative">
                           <Phone className="absolute right-3 top-3 w-4 h-4 text-slate-500 z-10" />
@@ -665,14 +843,14 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
                             maxLength={10}
                             value={phone}
                             onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                            placeholder="05XXXXXXXX أو 011XXXXXXX"
-                            className="w-full pr-9 pl-3 py-2.5 rounded-xl border-2 border-slate-300 text-base leading-6 font-medium tracking-wider text-right placeholder:tracking-normal placeholder:font-normal placeholder:text-slate-500 bg-slate-50/60 focus:bg-white focus:border-emerald-600 focus:outline-none transition-all"
+                            placeholder="06XXXXXXXX أو 07XXXXXXXX"
+                            className="w-full pr-9 pl-3 py-2.5 rounded-xl border-2 border-slate-300 text-base leading-6 font-medium tracking-wider text-right placeholder:tracking-normal placeholder:font-normal placeholder:text-slate-500 bg-slate-50/60 focus:bg-white focus:border-gold-500 focus:outline-none transition-all"
                           />
                         </div>
                       </div>
 
                       <div className="min-w-0">
-                        <label className="block text-sm font-semibold text-slate-900 mb-1">المحافظة والعنوان الكامل بالمملكة <span className="text-red-500">*</span></label>
+                        <label className="block text-sm font-semibold text-slate-900 mb-1">المدينة والعنوان الكامل في المغرب <span className="text-gold-600">*</span></label>
                         <div className="relative">
                           <Building2 className="absolute right-3 top-3 w-4 h-4 text-slate-500 z-10" />
                           <input
@@ -680,8 +858,8 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
                             required
                             value={city}
                             onChange={(e) => setCity(e.target.value)}
-                            placeholder="مثال: الرياض، جدة، الدمام، مكة المكرمة..."
-                            className="w-full pr-9 pl-3 py-2.5 rounded-xl border-2 border-slate-300 text-base leading-6 font-medium text-slate-900 placeholder:text-slate-500 placeholder:font-normal bg-slate-50/60 focus:bg-white focus:border-emerald-600 focus:outline-none transition-all"
+                            placeholder="مثال: الدار البيضاء، الرباط، مراكش..."
+                            className="w-full pr-9 pl-3 py-2.5 rounded-xl border-2 border-slate-300 text-base leading-6 font-medium text-slate-900 placeholder:text-slate-500 placeholder:font-normal bg-slate-50/60 focus:bg-white focus:border-gold-500 focus:outline-none transition-all"
                           />
                         </div>
                       </div>
@@ -689,17 +867,17 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
                       <div className="p-2.5 bg-slate-50 border-2 border-slate-200 rounded-xl space-y-1">
                         <div className="flex items-center justify-between text-slate-700 font-extrabold text-sm">
                           <span>التوصيل والشحن:</span>
-                          <span className="text-emerald-600 font-black">مجاني 100%</span>
+                          <span className="text-gold-700 font-black">مجاني 100%</span>
                         </div>
                         <div className="flex items-center justify-between font-black pt-1.5 border-t border-slate-200">
                           <span className="text-slate-950 text-sm sm:text-base">المجموع الإجمالي المطلوب:</span>
-                          <span className="text-base sm:text-lg font-black text-emerald-700">{totalPrice} ر.س</span>
+                          <span className="text-base sm:text-lg font-black text-gold-700">{totalPrice} د.م.</span>
                         </div>
                       </div>
 
                       <button
                         type="submit"
-                        className="w-full min-h-14 px-4 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-black text-base sm:text-lg rounded-xl shadow-md hover:shadow-lg transition-all cursor-pointer animate-pulse"
+                        className="lux-cta w-full min-h-14 px-4 py-3 font-black text-base sm:text-lg rounded-xl cursor-pointer"
                       >
                         اضغط هنا لتأكيد طلبك الآن (الدفع عند الاستلام)
                       </button>
@@ -711,17 +889,17 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
               {/* Store Guarantees Highlights */}
               <div className="bg-white border border-slate-200 rounded-xl p-3 sm:p-4 shadow-xs lg:hidden">
                 <div className="grid grid-cols-3 gap-1.5 sm:gap-2.5">
-                  <div className="flex flex-col sm:flex-row items-center gap-1.5 sm:gap-3 p-2.5 sm:p-3 bg-emerald-50/70 rounded-lg border border-emerald-100">
-                    <span className="h-9 w-9 sm:h-11 sm:w-11 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                  <div className="flex flex-col sm:flex-row items-center gap-1.5 sm:gap-3 p-2.5 sm:p-3 bg-gold-50/70 rounded-lg border border-gold-100">
+                    <span className="h-9 w-9 sm:h-11 sm:w-11 rounded-lg bg-gold-100 text-gold-700 flex items-center justify-center shrink-0">
                       <Truck className="h-5 w-5 sm:h-6 sm:w-6" strokeWidth={1.8} />
                     </span>
                     <span className="min-w-0 text-center sm:text-right">
                       <span className="block text-xs sm:text-sm font-black text-slate-900">توصيل سريع ومجاني</span>
-                      <span className="block mt-0.5 text-xs font-medium text-slate-600">لكل مناطق المملكة</span>
+                      <span className="block mt-0.5 text-xs font-medium text-slate-600">لمختلف مدن المغرب</span>
                     </span>
                   </div>
-                  <div className="flex flex-col sm:flex-row items-center gap-1.5 sm:gap-3 p-2.5 sm:p-3 bg-amber-50/70 rounded-lg border border-amber-100">
-                    <span className="h-9 w-9 sm:h-11 sm:w-11 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                  <div className="flex flex-col sm:flex-row items-center gap-1.5 sm:gap-3 p-2.5 sm:p-3 bg-gold-50/70 rounded-lg border border-gold-100">
+                    <span className="h-9 w-9 sm:h-11 sm:w-11 rounded-lg bg-gold-100 text-gold-700 flex items-center justify-center shrink-0">
                       <CreditCard className="h-5 w-5 sm:h-6 sm:w-6" strokeWidth={1.8} />
                     </span>
                     <span className="min-w-0 text-center sm:text-right">
@@ -780,8 +958,8 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
             <h4 className="font-black text-base sm:text-lg text-slate-900 flex items-center gap-1.5">
               💬 <span>آراء وتجارب عملائنا:</span>
             </h4>
-            {reviewStats && <div className="flex items-center gap-2 text-sm font-bold text-slate-700 bg-amber-50 px-3 py-1.5 rounded-lg border border-amber-200 shrink-0">
-              <span className="flex items-center gap-0.5 text-amber-500" aria-label={`${reviewStats.rating.toFixed(1)} من 5 نجوم`}>
+            {reviewStats && <div className="flex items-center gap-2 text-sm font-bold text-slate-700 bg-gold-50 px-3 py-1.5 rounded-lg border border-gold-200 shrink-0">
+              <span className="flex items-center gap-0.5 text-gold-500" aria-label={`${reviewStats.rating.toFixed(1)} من 5 نجوم`}>
                 {Array.from({ length: 5 }, (_, index) => <Star key={index} className={`w-4 h-4 ${index < Math.round(reviewStats.rating) ? 'fill-current' : ''}`} />)}
               </span>
               <span>{reviewStats.rating.toFixed(1)} <span className="hidden sm:inline">({reviewStats.reviewsCount} تقييم)</span></span>
@@ -793,7 +971,7 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-1.5">
                     <div className="flex items-center gap-2">
-                      <div className="w-7 h-7 rounded-full bg-emerald-100 text-emerald-800 flex items-center justify-center text-xs font-black shrink-0">
+                      <div className="w-7 h-7 rounded-full bg-gold-100 text-gold-800 flex items-center justify-center text-xs font-black shrink-0">
                         {rev.name[0]}
                       </div>
                       <div className="min-w-0">
@@ -803,7 +981,7 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
                         <span className="text-xs text-slate-500 block truncate">{rev.city}</span>
                       </div>
                     </div>
-                    <div className="flex items-center gap-0.5 text-amber-500 shrink-0" aria-label={`${rev.rating} من 5 نجوم`}>
+                    <div className="flex items-center gap-0.5 text-gold-500 shrink-0" aria-label={`${rev.rating} من 5 نجوم`}>
                       {Array.from({ length: 5 }, (_, index) => (
                         <Star key={index} className={`w-4 h-4 ${index < rev.rating ? 'fill-current' : ''}`} />
                       ))}
@@ -828,7 +1006,7 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
           </div>
 
           {reviewSubmitted && (
-            <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-bold text-emerald-800">
+            <p role="status" className="rounded-lg border border-gold-200 bg-gold-50 px-3 py-2 text-sm font-bold text-gold-800">
               شكراً لك، تمت إضافة تقييمك بنجاح.
             </p>
           )}
@@ -846,7 +1024,7 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
                       onClick={() => setReviewRating(rating)}
                       aria-label={`${rating} من 5 نجوم`}
                       aria-pressed={reviewRating === rating}
-                      className="rounded-sm p-1 text-amber-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+                      className="rounded-sm p-1 text-gold-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-600"
                     >
                       <Star className={`h-7 w-7 ${rating <= reviewRating ? 'fill-current' : ''}`} />
                     </button>
@@ -864,7 +1042,7 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
                   maxLength={60}
                   value={reviewName}
                   onChange={(event) => setReviewName(event.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2.5 font-medium focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-100"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2.5 font-medium focus:border-gold-500 focus:outline-none focus:ring-2 focus:ring-gold-100"
                   placeholder="اكتب اسمك"
                 />
               </label>
@@ -874,8 +1052,8 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
                   maxLength={60}
                   value={reviewCity}
                   onChange={(event) => setReviewCity(event.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2.5 font-medium focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-100"
-                  placeholder="مثال: الرياض"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2.5 font-medium focus:border-gold-500 focus:outline-none focus:ring-2 focus:ring-gold-100"
+                  placeholder="مثال: الدار البيضاء"
                 />
               </label>
             </div>
@@ -889,12 +1067,12 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
                 rows={4}
                 value={reviewComment}
                 onChange={(event) => setReviewComment(event.target.value)}
-                className="w-full resize-y rounded-lg border border-slate-300 px-3 py-2.5 font-medium focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-100"
+                className="w-full resize-y rounded-lg border border-slate-300 px-3 py-2.5 font-medium focus:border-gold-500 focus:outline-none focus:ring-2 focus:ring-gold-100"
                 placeholder="كيف كانت تجربتك مع المنتج؟"
               />
             </label>
 
-            <button type="submit" className="min-h-11 rounded-lg bg-emerald-700 px-5 py-2.5 font-bold text-white transition-colors hover:bg-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700">
+            <button type="submit" className="lux-cta min-h-11 rounded-lg px-5 py-2.5 font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-600">
               إرسال التقييم
             </button>
           </form>
@@ -905,17 +1083,17 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
 
       {/* Footer */}
       <footer className="bg-slate-900 text-slate-400 px-4 pt-6 pb-24 text-center text-xs border-t border-slate-800 space-y-1 mt-8 sm:pb-12">
-        <p className="font-bold text-slate-300">جميع الحقوق محفوظة © {new Date().getFullYear()} ORYX STORE | متجر أوريكس السعودي</p>
-        <p className="text-xs text-slate-500">الدفع عند الاستلام | توصيل سريع لكافة مناطق ومدن المملكة</p>
+        <p className="font-bold text-slate-300">جميع الحقوق محفوظة © {new Date().getFullYear()} KOMONDI | متجر Komondi المغربي</p>
+        <p className="text-xs text-slate-500">الدفع عند الاستلام | توصيل إلى مختلف مدن المغرب</p>
       </footer>
 
       {/* Sticky Mobile Bar */}
       <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 p-3 z-40 sm:hidden flex items-center justify-between gap-3 shadow-lg">
         <div>
           <span className="text-xs text-slate-600 font-semibold block">السعر الإجمالي:</span>
-          <span className="text-base font-black text-emerald-700">{totalPrice} ر.س</span>
+          <span className="text-base font-black text-gold-700">{totalPrice} د.م.</span>
         </div>
-        <a href="#order-form-container" className="min-h-12 flex-1 flex items-center justify-center text-center bg-emerald-600 text-white font-black text-sm py-3 px-3 rounded-xl shadow-md">
+        <a href="#order-form-container" className="lux-cta min-h-12 flex-1 flex items-center justify-center text-center font-black text-sm py-3 px-3 rounded-xl">
           اطلب الآن - الدفع عند الاستلام
         </a>
       </div>

@@ -18,3 +18,24 @@ View your app in AI Studio: https://ai.studio/apps/b350dc46-90ea-4617-a05b-eff54
 2. Copy `.env.example` to `.env` and set `GEMINI_API_KEY` and `CJ_ACCESS_TOKEN`. Keep the CJ token server-side; do not add it to frontend code.
 3. Run the app:
    `npm run dev`
+
+## Autonomous social bots (separate backend)
+
+The customer storefront stays clean and untouched. Ad publishing runs as a
+separate process:
+
+```bash
+npm run bots:test   # one safe simulation cycle
+npm run bots:dry    # continuous simulation
+npm run bots        # real publishing (when credentials are configured)
+npm run bots:live   # force live mode, ignoring DRY_RUN
+```
+
+Configure tokens in `.env` (see `.env.example`) and read
+[`bots-worker/README.md`](bots-worker/README.md) for the full guide.
+
+Admin control: open the store dashboard and click **«🤖 تحكم البوتات»**. From there
+you can toggle each platform, edit its random interval and active hours, switch
+between simulation and live mode, and start/stop the background worker. Settings
+are stored server-side in `bots-worker/settings.json` and hot-reloaded by the
+running worker. Remote access requires `BOTS_ADMIN_TOKEN`; localhost needs none.

@@ -34,14 +34,14 @@ export const GoogleSheetsConfigModal: React.FC<GoogleSheetsConfigModalProps> = (
       <div className="bg-white rounded-3xl max-w-lg w-full overflow-hidden shadow-2xl border border-slate-200">
         
         {/* Header */}
-        <div className="bg-gradient-to-r from-emerald-600 to-teal-700 px-6 py-5 text-white flex items-center justify-between">
+        <div className="bg-gradient-to-r from-gold-600 to-gold-800 px-6 py-5 text-gold-950 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center font-bold">
               <ShieldCheck className="w-6 h-6" />
             </div>
             <div>
               <h3 className="font-bold text-lg">ربط المتجر بـ Google Sheets</h3>
-              <p className="text-xs text-emerald-100">استقبال الطلبات والزبناء مباشرة في شيت الخاص بك</p>
+              <p className="text-xs text-gold-100">استقبال الطلبات والزبناء مباشرة في شيت الخاص بك</p>
             </div>
           </div>
           <button
@@ -54,7 +54,7 @@ export const GoogleSheetsConfigModal: React.FC<GoogleSheetsConfigModalProps> = (
 
         <form onSubmit={handleSave} className="p-6 space-y-5">
           {savedSuccess && (
-            <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold rounded-xl text-center">
+            <div className="p-3 bg-gold-50 border border-gold-200 text-gold-800 text-xs font-bold rounded-xl text-center">
               ✅ تم حفظ رابط Webhook بنجاح!
             </div>
           )}
@@ -68,7 +68,7 @@ export const GoogleSheetsConfigModal: React.FC<GoogleSheetsConfigModalProps> = (
               placeholder="https://script.google.com/macros/s/.../exec"
               value={webhookUrl}
               onChange={(e) => setWebhookUrl(e.target.value)}
-              className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-emerald-600 focus:bg-white transition-all text-left"
+              className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-gold-500 focus:bg-white transition-all text-left"
               dir="ltr"
             />
             <p className="text-[11px] text-slate-500 mt-1.5">
@@ -78,7 +78,7 @@ export const GoogleSheetsConfigModal: React.FC<GoogleSheetsConfigModalProps> = (
 
           <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-2 text-xs text-slate-600">
             <h4 className="font-bold text-slate-800 flex items-center gap-1.5">
-              <HelpCircle className="w-4 h-4 text-emerald-600" /> كيف تحصل على الرابط؟
+              <HelpCircle className="w-4 h-4 text-gold-600" /> كيف تحصل على الرابط؟
             </h4>
             <ol className="list-decimal list-inside space-y-1 text-slate-500">
               <li>أنشئ Google Sheet جديدة في حسابك.</li>
@@ -98,7 +98,7 @@ export const GoogleSheetsConfigModal: React.FC<GoogleSheetsConfigModalProps> = (
             </button>
             <button
               type="submit"
-              className="flex-1 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm rounded-xl shadow-md shadow-emerald-600/30 transition-all flex items-center justify-center gap-2"
+              className="flex-1 py-3 bg-gold-500 hover:bg-gold-400 text-gold-950 font-bold text-sm rounded-xl shadow-md shadow-gold-700/30 transition-all flex items-center justify-center gap-2"
             >
               <Save className="w-4 h-4" />
               <span>حفظ الربط</span>

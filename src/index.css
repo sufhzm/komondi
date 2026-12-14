@@ -3,39 +3,19 @@
 @theme {
 	--font-sans: "Cairo", ui-sans-serif, system-ui, sans-serif;
 	--font-mono: "Cairo", ui-sans-serif, system-ui, sans-serif;
-	--color-indigo-50: #f0fdfa;
-	--color-indigo-100: #ccfbf1;
-	--color-indigo-200: #99f6e4;
-	--color-indigo-300: #5eead4;
-	--color-indigo-400: #2dd4bf;
-	--color-indigo-500: #14b8a6;
-	--color-indigo-600: #0d9488;
-	--color-indigo-700: #0f766e;
-	--color-indigo-800: #115e59;
-	--color-indigo-900: #134e4a;
-	--color-indigo-950: #042f2e;
-	--color-emerald-50: var(--color-indigo-50);
-	--color-emerald-100: var(--color-indigo-100);
-	--color-emerald-200: var(--color-indigo-200);
-	--color-emerald-300: var(--color-indigo-300);
-	--color-emerald-400: var(--color-indigo-400);
-	--color-emerald-500: var(--color-indigo-500);
-	--color-emerald-600: var(--color-indigo-600);
-	--color-emerald-700: var(--color-indigo-700);
-	--color-emerald-800: var(--color-indigo-800);
-	--color-emerald-900: var(--color-indigo-900);
-	--color-emerald-950: var(--color-indigo-950);
-	--color-violet-50: var(--color-indigo-50);
-	--color-violet-100: var(--color-indigo-100);
-	--color-violet-200: var(--color-indigo-200);
-	--color-violet-300: var(--color-indigo-300);
-	--color-violet-400: var(--color-indigo-400);
-	--color-violet-500: var(--color-indigo-500);
-	--color-violet-600: var(--color-indigo-600);
-	--color-violet-700: var(--color-indigo-700);
-	--color-violet-800: var(--color-indigo-800);
-	--color-violet-900: var(--color-indigo-900);
-	--color-violet-950: var(--color-indigo-950);
+	--color-gold-50: #fdf9ee;
+	--color-gold-100: #faf1d8;
+	--color-gold-200: #f2e2ac;
+	--color-gold-300: #e8cd78;
+	--color-gold-400: #dcb54d;
+	--color-gold-500: #c99b2e;
+	--color-gold-600: #a87d1f;
+	--color-gold-700: #855f18;
+	--color-gold-800: #634613;
+	--color-gold-900: #46310f;
+	--color-gold-950: #241a03;
+	/* Deep emerald used only for success confirmations */
+	--color-lux-green: #0f5132;
 	--text-xs: 0.8125rem;
 	--text-xs--line-height: 1.45;
 	--text-sm: 0.9375rem;
@@ -50,8 +30,39 @@
 	}
 }
 
+@layer components {
+	/* Shared luxury gold call-to-action (order buttons) */
+	.lux-cta {
+		border: 1px solid rgba(133, 95, 24, 0.38);
+		background-image: linear-gradient(180deg, #efd88f 0%, #d4af37 52%, #b8912f 100%);
+		color: #241a03;
+		box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 12px 26px -14px rgba(184, 145, 47, 0.9);
+		transition: background-image 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+	}
+
+	.lux-cta:hover {
+		background-image: linear-gradient(180deg, #f6e3a6 0%, #ddb845 52%, #c69b33 100%);
+		box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 16px 30px -14px rgba(184, 145, 47, 1);
+	}
+
+	.lux-cta:active {
+		transform: translateY(1px);
+	}
+
+	.lux-panel {
+		border-color: rgba(201, 155, 46, 0.45);
+		background-image: linear-gradient(120deg, #fbf4e2 0%, #fdfaf1 52%, #f6e9c8 100%);
+	}
+}
+
 .announcement-marquee-track {
 	animation: announcement-marquee 24s linear infinite;
+}
+
+@media (min-width: 1200px) {
+	.storefront-product-grid {
+		grid-template-columns: repeat(5, minmax(0, 1fr));
+	}
 }
 
 @keyframes announcement-marquee {

@@ -30,28 +30,28 @@ export const StoreView: React.FC<StoreViewProps> = ({
   });
 
   return (
-    <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-4 sm:space-y-6 animate-fadeIn">
+    <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-4 sm:space-y-6 animate-fadeIn lg:py-5 lg:space-y-4">
       
       {/* Title Header */}
-      <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2.5 shadow-sm sm:rounded-2xl sm:px-5 sm:py-3">
+      <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2.5 shadow-sm sm:rounded-2xl sm:px-5 sm:py-3 lg:rounded-xl lg:px-4 lg:py-2.5">
         <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-teal-50 text-teal-700 sm:h-11 sm:w-11">
-            <Store className="h-5 w-5" />
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-gold-50 text-gold-700 sm:h-11 sm:w-11 lg:h-9 lg:w-9">
+            <Store className="h-5 w-5 lg:h-4 lg:w-4" />
           </span>
           <div className="min-w-0">
-            <p className="text-[11px] font-bold text-teal-700 sm:text-xs">متجر أوريكس</p>
-            <h1 className="truncate text-lg font-black leading-tight text-slate-950 sm:text-2xl">تسوّق منتجاتنا</h1>
+            <p className="text-[11px] font-bold text-gold-700 sm:text-xs">متجر أوريكس</p>
+            <h1 className="truncate text-lg font-black leading-tight text-slate-950 sm:text-2xl lg:text-xl">تسوّق منتجاتنا</h1>
           </div>
         </div>
 
-        <div className="shrink-0 rounded-lg border border-teal-100 bg-teal-50 px-2.5 py-1.5 text-center sm:px-4 sm:py-2">
-          <span className="text-lg font-black leading-none text-teal-700 sm:text-xl">{filteredProducts.length}</span>
+        <div className="shrink-0 rounded-lg border border-gold-200 bg-gold-50 px-2.5 py-1.5 text-center sm:px-4 sm:py-2 lg:px-3 lg:py-1.5">
+          <span className="text-lg font-black leading-none text-gold-700 sm:text-xl lg:text-lg">{filteredProducts.length}</span>
           <span className="ms-1 text-[11px] font-bold text-slate-600 sm:ms-1.5 sm:text-xs">منتج</span>
         </div>
       </div>
 
       {/* Search & Filters Bar */}
-      <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white p-2.5 shadow-sm sm:gap-3 sm:p-3">
+      <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white p-2.5 shadow-sm sm:gap-3 sm:p-3 lg:gap-2 lg:p-2">
         
         {/* Search Input */}
         <div className="relative min-w-0 flex-1">
@@ -61,7 +61,7 @@ export const StoreView: React.FC<StoreViewProps> = ({
             placeholder="ابحث عن أي منتج..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full rounded-lg border border-slate-200 bg-slate-50 py-2 ps-3 pe-9 text-xs transition-all focus:border-teal-600 focus:bg-white focus:outline-none sm:py-2.5 sm:text-sm"
+            className="w-full rounded-lg border border-slate-200 bg-slate-50 py-2 ps-3 pe-9 text-xs transition-all focus:border-gold-500 focus:bg-white focus:outline-none sm:py-2.5 sm:text-sm lg:py-2 lg:text-xs"
           />
         </div>
 
@@ -73,7 +73,7 @@ export const StoreView: React.FC<StoreViewProps> = ({
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as any)}
             aria-label="ترتيب المنتجات"
-            className="max-w-[7.5rem] rounded-lg border border-slate-200 bg-slate-50 px-2 py-2 text-[11px] font-bold focus:border-teal-600 focus:outline-none sm:max-w-none sm:px-3 sm:py-2.5 sm:text-xs"
+            className="max-w-[7.5rem] rounded-lg border border-slate-200 bg-slate-50 px-2 py-2 text-[11px] font-bold focus:border-gold-500 focus:outline-none sm:max-w-none sm:px-3 sm:py-2.5 sm:text-xs lg:px-2.5 lg:py-2"
           >
             <option value="default">الأكثر طلباً</option>
             <option value="price-asc">الأرخص أولاً</option>
@@ -90,10 +90,10 @@ export const StoreView: React.FC<StoreViewProps> = ({
           <button
             key={cat.id}
             onClick={() => setSelectedCategory(cat.id)}
-            className={`shrink-0 rounded-lg px-4 py-2 text-xs font-bold transition-all whitespace-nowrap ${
+            className={`shrink-0 rounded-lg px-4 py-2 text-xs font-bold transition-all whitespace-nowrap lg:px-3 lg:py-1.5 ${
               selectedCategory === cat.id
-                ? 'bg-teal-700 text-white shadow-sm'
-                : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+                ? 'lux-cta shadow-sm'
+                : 'bg-white text-slate-600 hover:bg-gold-50 hover:text-gold-800 border border-slate-200'
             }`}
           >
             {cat.name}
@@ -108,14 +108,16 @@ export const StoreView: React.FC<StoreViewProps> = ({
           <p className="text-xs text-slate-500">جرب البحث بكلمات أخرى أو اختر فئة مختلفة.</p>
         </div>
       ) : (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4">
-          {filteredProducts.map((product) => (
-            <ProductCard
-              key={product.id}
-              product={product}
-              onOrderClick={onOrderClick}
-            />
-          ))}
+        <div className="mx-auto w-[95%] max-w-[1400px] rounded-2xl border border-slate-200 bg-white p-2 shadow-sm sm:p-4">
+          <div className="storefront-product-grid grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 lg:grid-cols-5 lg:gap-4">
+            {filteredProducts.map((product) => (
+              <ProductCard
+                key={product.id}
+                product={product}
+                onOrderClick={onOrderClick}
+              />
+            ))}
+          </div>
         </div>
       )}
 

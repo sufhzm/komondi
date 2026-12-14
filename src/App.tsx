@@ -7,11 +7,15 @@ import { LandingPageDetailView } from './components/LandingPageDetailView';
 import { ContactView } from './components/ContactView';
 import { OrdersAdminView } from './components/OrdersAdminView';
 import { LandingPagesAdminView } from './components/LandingPagesAdminView';
+import { BotsAdminView } from './components/BotsAdminView';
 import { LandingPageAdminBar } from './components/LandingPageAdminBar';
 import { GoogleSheetsConfigModal } from './components/GoogleSheetsConfigModal';
 import { Product, ViewMode } from './types';
 import { getSavedOrders } from './utils/orderStorage';
 import { getSavedProducts, fetchProductsFromFirestore } from './utils/productStorage';
+
+const ADMIN_MODE_KEY = 'komondi_admin_mode';
+const LEGACY_ADMIN_MODE_KEY = 'oryx_admin_mode';
 
 export default function App() {
   const [currentView, setCurrentView] = useState<ViewMode>('home');
@@ -23,7 +27,8 @@ export default function App() {
   const [ordersCount, setOrdersCount] = useState(0);
 
   const [isAdminMode, setIsAdminMode] = useState<boolean>(() => {
-    return localStorage.getItem('oryx_admin_mode') === 'true';
+    const savedMode = localStorage.getItem(ADMIN_MODE_KEY) ?? localStorage.getItem(LEGACY_ADMIN_MODE_KEY);
+    return savedMode === 'true';
   });
 
   useEffect(() => {
@@ -33,7 +38,7 @@ export default function App() {
       ? window.history.state
       : {};
     window.history.replaceState(
-      { ...initialState, oryxStore: true, view: initialView, productId: productIdFromUrl },
+      { ...initialState, komondiStore: true, view: initialView, productId: productIdFromUrl },
       '',
       window.location.href
     );
@@ -42,7 +47,7 @@ export default function App() {
 
     const handlePopState = (event: PopStateEvent) => {
       const state = event.state;
-      if (!state?.oryxStore || !state.view) return;
+      if (!(state?.komondiStore || state?.oryxStore) || !state.view) return;
 
       setCurrentView(state.view as ViewMode);
       setSelectedProductId(state.productId ?? null);
@@ -56,7 +61,7 @@ export default function App() {
   const toggleAdminMode = () => {
     const next = !isAdminMode;
     setIsAdminMode(next);
-    localStorage.setItem('oryx_admin_mode', String(next));
+    localStorage.setItem(ADMIN_MODE_KEY, String(next));
   };
 
   useEffect(() => {
@@ -92,9 +97,9 @@ export default function App() {
       nextUrl.searchParams.delete('product');
     }
 
-    if (!currentState?.oryxStore || currentState.view !== view || currentState.productId !== productId || window.location.href !== nextUrl.href) {
+    if (!(currentState?.komondiStore || currentState?.oryxStore) || currentState.view !== view || currentState.productId !== productId || window.location.href !== nextUrl.href) {
       window.history.pushState(
-        { oryxStore: true, view, productId },
+        { komondiStore: true, view, productId },
         '',
         `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`
       );
@@ -106,7 +111,7 @@ export default function App() {
   };
 
   const handleBack = () => {
-    if (window.history.state?.oryxStore) {
+    if (window.history.state?.komondiStore || window.history.state?.oryxStore) {
       window.history.back();
       return;
     }
@@ -119,7 +124,7 @@ export default function App() {
     : currentProducts[0];
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900 font-sans selection:bg-indigo-600 selection:text-white" dir="rtl">
+    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900 font-sans selection:bg-gold-400 selection:text-gold-950" dir="rtl">
       
       {/* Admin Top Bar Above Header - Only visible to admin when enabled */}
       {isAdminMode && (
@@ -155,6 +160,7 @@ export default function App() {
 
         {currentView === 'landing-detail' && activeProduct && (
           <LandingPageDetailView
+            key={activeProduct.id}
             product={activeProduct}
             onBack={handleBack}
             onRelatedProductSelect={(productId) => handleViewChange('landing-detail', productId)}
@@ -172,7 +178,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => handleViewChange('store')}
-                  className="rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-indigo-700"
+                  className="lux-cta rounded-lg px-5 py-2.5 text-sm font-bold"
                 >
                   العودة إلى المتجر
                 </button>
@@ -191,6 +197,10 @@ export default function App() {
 
         {currentView === 'admin-products' && (
           <LandingPagesAdminView onNavigate={handleViewChange} />
+        )}
+
+        {currentView === 'admin-bots' && (
+          <BotsAdminView onNavigate={handleViewChange} />
         )}
       </main>
 

@@ -58,7 +58,7 @@ export const OrdersAdminView: React.FC<OrdersAdminViewProps> = ({ onNavigate }) 
         </div>
 
         <div className="flex items-center gap-3">
-          <div className="bg-indigo-50 text-indigo-700 px-4 py-2 rounded-2xl text-xs font-bold border border-indigo-200">
+          <div className="bg-gold-50 text-gold-700 px-4 py-2 rounded-2xl text-xs font-bold border border-gold-200">
             إجمالي الطلبات: {orders.length}
           </div>
         </div>
@@ -73,7 +73,7 @@ export const OrdersAdminView: React.FC<OrdersAdminViewProps> = ({ onNavigate }) 
             placeholder="بحث بالاسم، رقم الهاتف، أو رقم الطلب..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pr-10 pl-4 py-2.5 bg-white border border-slate-200 rounded-2xl text-sm focus:outline-none focus:border-indigo-600 shadow-xs"
+            className="w-full pr-10 pl-4 py-2.5 bg-white border border-slate-200 rounded-2xl text-sm focus:outline-none focus:border-gold-500 shadow-xs"
           />
         </div>
 
@@ -84,7 +84,7 @@ export const OrdersAdminView: React.FC<OrdersAdminViewProps> = ({ onNavigate }) 
               onClick={() => setFilter(st)}
               className={`px-4 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
                 filter === st
-                  ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-600/30'
+                  ? 'lux-cta'
                   : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
               }`}
             >
@@ -121,12 +121,12 @@ export const OrdersAdminView: React.FC<OrdersAdminViewProps> = ({ onNavigate }) 
               <tbody className="divide-y divide-slate-100 text-sm">
                 {filteredOrders.map((ord) => (
                   <tr key={ord.id} className="hover:bg-slate-50/80 transition-colors">
-                    <td className="py-4 px-6 font-bold text-indigo-600">{ord.id}</td>
+                    <td className="py-4 px-6 font-bold text-gold-700">{ord.id}</td>
                     <td className="py-4 px-6">
                       <span className="font-semibold text-slate-900 block">{ord.productTitle}</span>
                       <span className="text-xs text-slate-400">الكمية: {ord.quantity}</span>
                       <details className="mt-1 text-xs text-slate-500">
-                        <summary className="cursor-pointer text-indigo-600 font-semibold">تفاصيل المنتج</summary>
+                        <summary className="cursor-pointer text-gold-700 font-semibold">تفاصيل المنتج</summary>
                         {ord.productSnapshot ? (
                           <div className="mt-2 space-y-1 max-w-xs">
                             <div>كود المنتج: <span className="font-mono text-slate-700" dir="ltr">{ord.productSnapshot.productSku || 'غير مسجل'}</span></div>
@@ -138,26 +138,26 @@ export const OrdersAdminView: React.FC<OrdersAdminViewProps> = ({ onNavigate }) 
                             ))}
                           </div>
                         ) : (
-                          <p className="mt-2 text-amber-700">هذا طلب قديم ولا يحتوي على نسخة محفوظة من بيانات المنتج.</p>
+                          <p className="mt-2 text-gold-700">هذا طلب قديم ولا يحتوي على نسخة محفوظة من بيانات المنتج.</p>
                         )}
                       </details>
                     </td>
                     <td className="py-4 px-6">
                       <span className="font-bold text-slate-800 block">{ord.fullName}</span>
-                      <span className="text-xs text-indigo-600 font-mono" dir="ltr">{ord.phone}</span>
+                      <span className="text-xs text-gold-700 font-mono" dir="ltr">{ord.phone}</span>
                     </td>
                     <td className="py-4 px-6">
                       <span className="font-semibold text-slate-800 block">{ord.city}</span>
                       <span className="text-xs text-slate-500 truncate max-w-xs block">{ord.address}</span>
                     </td>
                     <td className="py-4 px-6 font-black text-slate-900">
-                      {ord.price * ord.quantity} <span className="text-xs font-normal">ر.س</span>
+                      {ord.price * ord.quantity} <span className="text-xs font-normal">د.م.</span>
                     </td>
                     <td className="py-4 px-6">
                       <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${
-                        ord.status === 'جديد' ? 'bg-amber-50 text-amber-700 border border-amber-200' :
-                        ord.status === 'مؤكد' ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' :
-                        ord.status === 'قيد الشحن' ? 'bg-blue-50 text-blue-700 border border-blue-200' :
+                        ord.status === 'جديد' ? 'bg-gold-50 text-gold-700 border border-gold-200' :
+                        ord.status === 'مؤكد' ? 'bg-gold-100 text-gold-800 border border-gold-300' :
+                        ord.status === 'قيد الشحن' ? 'bg-slate-100 text-slate-700 border border-slate-200' :
                         ord.status === 'تم التوصيل' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' :
                         'bg-rose-50 text-rose-700 border border-rose-200'
                       }`}>
@@ -174,7 +174,7 @@ export const OrdersAdminView: React.FC<OrdersAdminViewProps> = ({ onNavigate }) 
                         <select
                           value={ord.status}
                           onChange={(e) => handleStatusChange(ord.id, e.target.value as Order['status'])}
-                          className="bg-slate-100 border border-slate-200 text-xs font-bold rounded-xl px-3 py-1.5 focus:outline-none focus:border-indigo-600"
+                          className="bg-slate-100 border border-slate-200 text-xs font-bold rounded-xl px-3 py-1.5 focus:outline-none focus:border-gold-500"
                         >
                           <option value="جديد">جديد</option>
                           <option value="مؤكد">مؤكد</option>

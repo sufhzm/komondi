@@ -43,9 +43,15 @@ export interface Product {
   cjProductId?: string;
   cjProductSku?: string;
   cjOriginalPrice?: number;
+  sku?: string;
+  wholesalePrice?: number;
+  profitMargin?: number;
   productUrl?: string;
 
   videoUrl?: string;
+  videoUrls?: string[];
+  homeMediaType?: 'image' | 'video';
+  homeMediaTypeSelected?: boolean;
 
   // Quantity Tier Bundles (e.g. 1 piece for X, 2 pieces for Y, 3 pieces for Z)
   bundles?: {
@@ -83,4 +89,4 @@ export interface Order {
   status: 'جديد' | 'مؤكد' | 'قيد الشحن' | 'تم التوصيل' | 'ملغي';
 }
 
-export type ViewMode = 'home' | 'store' | 'landing-detail' | 'contact' | 'admin-orders' | 'admin-products';
+export type ViewMode = 'home' | 'store' | 'landing-detail' | 'contact' | 'admin-orders' | 'admin-products' | 'admin-bots';

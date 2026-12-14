@@ -26,9 +26,8 @@ export async function createCjDirectOrder(orderData: CjOrderPayload): Promise<Cj
     shippingAddress: orderData.address,
     shippingCity: orderData.cityName,
     shippingProvince: orderData.provinceName || orderData.cityName,
-    shippingCountryCode: 'SA', // السعودية
-    shippingZip: '11564', // الرمز البريدي
-    shippingCustomerMethod: 'CJPacket', // شركة الشحن الموصى بها للخليج
+    shippingCountryCode: 'MA',
+    shippingCustomerMethod: 'CJPacket',
     products: [
       {
         vid: orderData.vid || '',

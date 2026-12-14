@@ -1,12 +1,16 @@
 import { Order, Product } from '../types';
 
-const STORAGE_KEY = 'oryx_orders_v1';
-const WEBHOOK_KEY = 'oryx_sheets_webhook_v1';
-const DEFAULT_WEBHOOK_URL = 'https://script.google.com/macros/s/AKfycbxOApBFluDinG5d-QgdM-6raMqcHT5o8rWzD-Rnep6b8P-irli9-OlcVEpokRLMuO7q4Q/exec';
+const STORAGE_KEY = 'komondi_orders_v1';
+const WEBHOOK_KEY = 'komondi_sheets_webhook_v1';
+const LEGACY_STORAGE_KEY = 'oryx_orders_v1';
+const PREVIOUS_DEFAULT_WEBHOOK_URL = 'https://script.google.com/macros/s/AKfycbxOApBFluDinG5d-QgdM-6raMqcHT5o8rWzD-Rnep6b8P-irli9-OlcVEpokRLMuO7q4Q/exec';
+const DEFAULT_WEBHOOK_URL = 'https://script.google.com/macros/s/AKfycbyERYuaD4X_a5hOqZHZUv0quGeVjSdmgzECKgFoPS8EijVdlbO6C9nMDrI3Ga_bM8HaXA/exec';
 
 export function getSavedOrders(): Order[] {
   try {
-    const data = localStorage.getItem(STORAGE_KEY);
+    const storedData = localStorage.getItem(STORAGE_KEY);
+    const legacyData = storedData ? null : localStorage.getItem(LEGACY_STORAGE_KEY);
+    const data = storedData || legacyData;
     if (!data) return [];
 
     const parsed: unknown = JSON.parse(data);
@@ -19,7 +23,10 @@ export function getSavedOrders(): Order[] {
       order.phone === '0501234567'
     ));
 
-    if (realOrders.length !== orders.length) {
+    if (legacyData) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(realOrders));
+      localStorage.removeItem(LEGACY_STORAGE_KEY);
+    } else if (realOrders.length !== orders.length) {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(realOrders));
     }
     return realOrders;
@@ -29,7 +36,7 @@ export function getSavedOrders(): Order[] {
 }
 
 export function getProductSku(product: Product): string {
-  return product.cjProductSku?.trim() || product.specs?.['كود SKU']?.trim() || '';
+  return product.sku?.trim() || product.cjProductSku?.trim() || product.specs?.['كود SKU']?.trim() || '';
 }
 
 export function createProductSnapshot(product: Product) {
@@ -87,7 +94,12 @@ export function deleteOrder(orderId: string): Order[] {
 }
 
 export function getSheetsWebhookUrl(): string {
-  return localStorage.getItem(WEBHOOK_KEY) || DEFAULT_WEBHOOK_URL;
+  const savedUrl = localStorage.getItem(WEBHOOK_KEY);
+  if (savedUrl === PREVIOUS_DEFAULT_WEBHOOK_URL) {
+    localStorage.setItem(WEBHOOK_KEY, DEFAULT_WEBHOOK_URL);
+    return DEFAULT_WEBHOOK_URL;
+  }
+  return savedUrl || DEFAULT_WEBHOOK_URL;
 }
 
 export function saveSheetsWebhookUrl(url: string): void {

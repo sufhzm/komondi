@@ -99,7 +99,7 @@ export async function getCjProductDetails(productId: string): Promise<any | null
 }
 
 export async function importCjProductToStore(cjItem: CjProductItem, multiplier = 2.5): Promise<Product> {
-  const calculatedPrice = Math.round(cjItem.productPrice * multiplier * 3.75); // Multiply by 3.75 to convert USD to SAR + multiplier markup
+  const calculatedPrice = Math.round(cjItem.productPrice * multiplier * CJ_CONFIG.USD_TO_MAD);
   const oldPrice = Math.round(calculatedPrice * 1.5);
 
   const productData: Omit<Product, 'id'> = {
@@ -110,7 +110,7 @@ export async function importCjProductToStore(cjItem: CjProductItem, multiplier =
     image: cjItem.productImage || '',
     images: cjItem.productImageOsg ? [cjItem.productImageOsg] : [],
     category: 'electronics',
-    description: `منتج ${cjItem.productName} الفاخر والمميز. مستورد خصيصاً لعملائنا في المملكة بضمان جودة عالية وتوصيل سريع لباب المنزل ودفع نقداً عند المعاينة والاستلام.`,
+    description: `منتج ${cjItem.productName} الفاخر والمميز. مستورد خصيصاً لعملائنا في المغرب بجودة عالية وتوصيل لباب المنزل والدفع عند الاستلام.`,
     features: [
       'جودة تصنيع ممتازة ومضمونة',
       'سهل وعملي للاستخدام اليومي',
@@ -122,12 +122,12 @@ export async function importCjProductToStore(cjItem: CjProductItem, multiplier =
     badge: '🔥 منتج مستورد مميز',
     stockStatus: 'متوفر',
     heroHeadline: `اقتني ${cjItem.productName} الفاخر الآن بخصم خاص`,
-    heroSubtext: 'استمتع بجودة استثنائية وتوصيل مجاني لباب منزلك في المملكة والدفع عند الاستلام.',
-    bgGradient: 'from-slate-900 via-indigo-950 to-blue-950',
+    heroSubtext: 'استمتع بجودة استثنائية وتوصيل لباب منزلك في المغرب والدفع عند الاستلام.',
+    bgGradient: 'from-slate-950 via-gold-950 to-slate-900',
     detailedFeatures: [
       { title: 'جودة عالمية مضمونة', desc: 'منتج أصلي خاضع لمعايير الجودة العالمية ومستورد من أفضل المصانع.', icon: 'ShieldCheck' },
       { title: 'دفع آمن عند الاستلام', desc: 'لا تدفع أي مبلغ مسبقاً، تفقد جودة المنتج أولاً ثم ادفع.', icon: 'Truck' },
-      { title: 'توصيل سريع مجاني', desc: 'شحن سريع ومجاني لكافة مدن ومناطق المملكة خلال 24-48 ساعة.', icon: 'Clock' }
+      { title: 'توصيل سريع', desc: 'التوصيل إلى مختلف مدن المغرب.', icon: 'Clock' }
     ],
     specs: {
       'الشركة المصنعة': 'CJ Dropshipping',

@@ -73,12 +73,12 @@ export async function saveCustomProductAsync(product: Omit<Product, 'id'>): Prom
     images: product.images || [],
     heroHeadline: product.heroHeadline || product.title,
     heroSubtext: product.heroSubtext || product.description,
-    bgGradient: product.bgGradient || 'from-indigo-900 via-slate-900 to-black',
-    badge: product.badge || '🔥 عرض خاص في السعودية',
+    bgGradient: product.bgGradient || 'from-gold-950 via-slate-900 to-black',
+    badge: product.badge || '🔥 عرض خاص في المغرب',
     detailedFeatures: product.detailedFeatures || [
       { title: 'جودة أصلية مضمونة', desc: 'منتج معتمد وعالي الجودة مطابق للمواصفات.', icon: 'ShieldCheck' },
       { title: 'دفع عند الاستلام', desc: 'لا تقم بأي دفع مسبق، تفقد المنتج أولاً.', icon: 'Truck' },
-      { title: 'توصيل سريع 24-48 ساعة', desc: 'نصلك أينما كنت في جميع مناطق المملكة.', icon: 'Clock' },
+      { title: 'توصيل سريع', desc: 'التوصيل إلى مختلف مدن المغرب.', icon: 'Clock' },
     ],
     reviews: product.reviews || []
   };
@@ -95,12 +95,12 @@ export function saveCustomProduct(product: Omit<Product, 'id'>): Product {
     images: product.images || [],
     heroHeadline: product.heroHeadline || product.title,
     heroSubtext: product.heroSubtext || product.description,
-    bgGradient: product.bgGradient || 'from-indigo-900 via-slate-900 to-black',
-    badge: product.badge || '🔥 عرض خاص في السعودية',
+    bgGradient: product.bgGradient || 'from-gold-950 via-slate-900 to-black',
+    badge: product.badge || '🔥 عرض خاص في المغرب',
     detailedFeatures: product.detailedFeatures || [
       { title: 'جودة أصلية مضمونة', desc: 'منتج معتمد وعالي الجودة مطابق للمواصفات.', icon: 'ShieldCheck' },
       { title: 'دفع عند الاستلام', desc: 'لا تقم بأي دفع مسبق، تفقد المنتج أولاً.', icon: 'Truck' },
-      { title: 'توصيل سريع 24-48 ساعة', desc: 'نصلك أينما كنت في جميع مناطق المملكة.', icon: 'Clock' },
+      { title: 'توصيل سريع', desc: 'التوصيل إلى مختلف مدن المغرب.', icon: 'Clock' },
     ],
     reviews: product.reviews || []
   };

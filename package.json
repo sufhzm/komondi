@@ -9,13 +9,22 @@
     "start": "tsx server.ts",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "bots": "tsx bots-worker/index.ts",
+    "bots:dry": "tsx bots-worker/index.ts --dry-run",
+    "bots:live": "tsx bots-worker/index.ts --live",
+    "bots:once": "tsx bots-worker/index.ts --once",
+    "bots:test": "tsx bots-worker/index.ts --once --dry-run",
+    "bots:help": "tsx bots-worker/index.ts --help"
   },
   "dependencies": {
+    "@ai-sdk/google": "^4.0.138",
     "@google/genai": "^2.4.0",
+    "@openrouter/ai-sdk-provider": "^3.1.0",
     "@tailwindcss/vite": "^4.1.14",
     "@vercel/analytics": "^2.0.1",
     "@vitejs/plugin-react": "^5.0.4",
+    "ai": "^7.1.4",
     "dotenv": "^17.2.3",
     "express": "^4.21.2",
     "firebase": "^12.19.0",

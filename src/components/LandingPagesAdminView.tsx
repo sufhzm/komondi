@@ -1,9 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Product, ViewMode } from '../types';
 import { getSavedProducts, deleteProduct, deleteProducts, resetProducts, saveCustomProduct, updateProduct, exportProductsJson, importProductsJson } from '../utils/productStorage';
-import { Plus, Trash2, ArrowRight, Eye, Sparkles, ShieldCheck, CheckCircle, Package, RefreshCcw, Image as ImageIcon, Edit3, X, Download, Upload, Search, Globe, ChevronRight, GripVertical, ArrowUp, ArrowDown } from 'lucide-react';
-import { fetchCjProducts, importCjProductToStore, CjProductItem } from '../utils/cjService';
-import { AdminProductImporter } from './AdminProductImporter';
+import { Plus, Trash2, ArrowRight, Eye, Sparkles, ShieldCheck, CheckCircle, Package, RefreshCcw, Image as ImageIcon, Edit3, X, Download, Upload, ChevronRight, GripVertical, ArrowUp, ArrowDown } from 'lucide-react';
 import { storeVideoBlob } from '../utils/videoDb';
 
 interface LandingPagesAdminViewProps {
@@ -19,42 +17,6 @@ export const LandingPagesAdminView: React.FC<LandingPagesAdminViewProps> = ({ on
   const [productToDeleteId, setProductToDeleteId] = useState<string | null>(null);
   const [isBulkDeleteConfirmOpen, setIsBulkDeleteConfirmOpen] = useState(false);
 
-  // CJ Dropshipping state
-  const [isCjModalOpen, setIsCjModalOpen] = useState(false);
-  const [cjSearchQuery, setCjSearchQuery] = useState('');
-  const [cjProducts, setCjProducts] = useState<CjProductItem[]>([]);
-  const [isCjLoading, setIsCjLoading] = useState(false);
-  const [cjMarkup, setCjMarkup] = useState('2.5');
-
-  const handleSearchCj = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    setIsCjLoading(true);
-    try {
-      const results = await fetchCjProducts({ keyword: cjSearchQuery });
-      if (results && Array.isArray(results.list)) {
-        setCjProducts(results.list);
-      } else {
-        setCjProducts([]);
-      }
-    } catch (err) {
-      console.error(err);
-      setCjProducts([]);
-    } finally {
-      setIsCjLoading(false);
-    }
-  };
-
-  const handleImportCj = async (item: CjProductItem) => {
-    try {
-      await importCjProductToStore(item, Number(cjMarkup) || 2.5);
-      setSuccessMsg(`تم استيراد المنتج "${item.productName.substring(0, 30)}..." بنجاح وتوفيره بالمتجر بالريال السعودي!`);
-      refreshData();
-      setTimeout(() => setSuccessMsg(''), 4500);
-    } catch (err) {
-      alert('حدث خطأ أثناء استيراد المنتج من CJ Dropshipping');
-    }
-  };
-
   // Product & Landing Page Form state (Add / Edit)
   const [prodTitle, setProdTitle] = useState('');
   const [prodDesc, setProdDesc] = useState('');
@@ -67,6 +29,8 @@ export const LandingPagesAdminView: React.FC<LandingPagesAdminViewProps> = ({ on
   const [heroHeadline, setHeroHeadline] = useState('');
   const [heroSubtext, setHeroSubtext] = useState('');
   const [prodVideoUrl, setProdVideoUrl] = useState('');
+  const [prodAdditionalVideoUrls, setProdAdditionalVideoUrls] = useState<string[]>([]);
+  const [homeMediaType, setHomeMediaType] = useState<'image' | 'video'>('image');
   const [manualVideoUploading, setManualVideoUploading] = useState(false);
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
 
@@ -117,7 +81,12 @@ export const LandingPagesAdminView: React.FC<LandingPagesAdminViewProps> = ({ on
     setProdBadge(product.badge || '🔥 عرض محدود - توصيل مجاني');
     setHeroHeadline(product.heroHeadline || product.title);
     setHeroSubtext(product.heroSubtext || product.description || '');
-    setProdVideoUrl(product.videoUrl || '');
+    const productVideoUrls = [...new Set([product.videoUrl, ...(product.videoUrls || [])].filter((url): url is string => Boolean(url)))];
+    setProdVideoUrl(productVideoUrls[0] || '');
+    setProdAdditionalVideoUrls(productVideoUrls.slice(1));
+    setHomeMediaType(product.homeMediaTypeSelected
+      ? product.homeMediaType || 'image'
+      : productVideoUrls.length > 0 ? 'video' : 'image');
     setIsAddingProduct(false);
   };
 
@@ -126,6 +95,7 @@ export const LandingPagesAdminView: React.FC<LandingPagesAdminViewProps> = ({ on
     if (!prodTitle || !prodPrice) return;
 
     const validImages = secondaryImages.filter(url => url.trim() !== '');
+    const validVideoUrls = [...new Set([prodVideoUrl.trim(), ...prodAdditionalVideoUrls.map(url => url.trim())].filter(Boolean))];
 
     if (editingProduct) {
       const updatedProd: Product = {
@@ -140,7 +110,10 @@ export const LandingPagesAdminView: React.FC<LandingPagesAdminViewProps> = ({ on
         badge: prodBadge,
         heroHeadline: heroHeadline || prodTitle,
         heroSubtext: heroSubtext || prodDesc,
-        videoUrl: prodVideoUrl.trim() || undefined,
+        videoUrl: validVideoUrls[0],
+        videoUrls: validVideoUrls,
+        homeMediaType,
+        homeMediaTypeSelected: true,
       };
       updateProduct(updatedProd);
       setEditingProduct(null);
@@ -148,7 +121,7 @@ export const LandingPagesAdminView: React.FC<LandingPagesAdminViewProps> = ({ on
     } else {
       saveCustomProduct({
         title: prodTitle,
-        description: prodDesc || 'منتج أصلي عالي الجودة متوفر حصرياً مع الدفع عند الاستلام في المملكة العربية السعودية.',
+        description: prodDesc || 'منتج أصلي عالي الجودة متوفر مع الدفع عند الاستلام في المغرب.',
         price: Number(prodPrice),
         oldPrice: prodOldPrice ? Number(prodOldPrice) : undefined,
         image: prodImage,
@@ -156,12 +129,15 @@ export const LandingPagesAdminView: React.FC<LandingPagesAdminViewProps> = ({ on
         images: validImages,
         badge: prodBadge,
         heroHeadline: heroHeadline || prodTitle,
-        heroSubtext: heroSubtext || prodDesc || 'اطلب الآن والدفع عند الاستلام في جميع مدن ومناطق المملكة مع توصيل سريع.',
-        videoUrl: prodVideoUrl.trim() || undefined,
+        heroSubtext: heroSubtext || prodDesc || 'اطلب الآن والدفع عند الاستلام مع التوصيل إلى مختلف مدن المغرب.',
+        videoUrl: validVideoUrls[0],
+        videoUrls: validVideoUrls,
+        homeMediaType,
+        homeMediaTypeSelected: true,
         stockStatus: 'in_stock',
         category: 'عام',
         features: ['توصيل سريع مجاني', 'ضمان الجودة والاستبدال', 'دفع عند الاستلام'],
-        specs: { 'البلد': 'المملكة العربية السعودية', 'الجودة': 'أصلية 100%' }
+        specs: { 'البلد': 'المغرب', 'الجودة': 'أصلية 100%' }
       });
       setIsAddingProduct(false);
       setSuccessMsg('تمت إضافة المنتج بنجاح إلى المتجر!');
@@ -175,6 +151,8 @@ export const LandingPagesAdminView: React.FC<LandingPagesAdminViewProps> = ({ on
     setProdUrl('');
     setSecondaryImages(['']);
     setProdVideoUrl('');
+    setProdAdditionalVideoUrls([]);
+    setHomeMediaType('image');
     setTimeout(() => setSuccessMsg(''), 4000);
   };
 
@@ -232,7 +210,7 @@ export const LandingPagesAdminView: React.FC<LandingPagesAdminViewProps> = ({ on
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `oryx-products-${Date.now()}.json`;
+    a.download = `komondi-products-${Date.now()}.json`;
     a.click();
     URL.revokeObjectURL(url);
     setSuccessMsg('تم تصدير ملف المنتجات بنجاح!');
@@ -263,12 +241,12 @@ export const LandingPagesAdminView: React.FC<LandingPagesAdminViewProps> = ({ on
         {/* Top bar */}
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-slate-800 pb-6">
           <div>
-            <div className="flex items-center gap-2 text-amber-400 font-medium text-sm mb-1">
+            <div className="flex items-center gap-2 text-gold-400 font-medium text-sm mb-1">
               <ShieldCheck className="w-4 h-4" />
               <span>لوحة تحكم المشرف (إدارة وتعديل وحذف منتجات المتجر)</span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white flex items-center gap-3">
-              <Package className="w-8 h-8 text-amber-500" />
+              <Package className="w-8 h-8 text-gold-500" />
               إدارة منتجات المتجر وصفحات الهبوط ({storeProducts.length})
             </h1>
           </div>
@@ -290,8 +268,8 @@ export const LandingPagesAdminView: React.FC<LandingPagesAdminViewProps> = ({ on
         </div>
 
         {successMsg && (
-          <div className="bg-emerald-950/80 border border-emerald-500/50 text-emerald-200 px-4 py-3 rounded-xl flex items-center gap-3 shadow-lg animate-fade-in">
-            <CheckCircle className="w-5 h-5 text-emerald-400 shrink-0" />
+          <div className="bg-gold-950/80 border border-gold-500/50 text-gold-200 px-4 py-3 rounded-xl flex items-center gap-3 shadow-lg animate-fade-in">
+            <CheckCircle className="w-5 h-5 text-gold-400 shrink-0" />
             <span>{successMsg}</span>
           </div>
         )}
@@ -317,14 +295,14 @@ export const LandingPagesAdminView: React.FC<LandingPagesAdminViewProps> = ({ on
 
             <button
               onClick={handleExportJson}
-              className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl transition flex items-center gap-1.5"
+              className="px-3.5 py-2 bg-gold-500 hover:bg-gold-400 text-gold-950 text-xs font-bold rounded-xl transition flex items-center gap-1.5"
               title="تصدير جميع المنتجات إلى ملف JSON لحفظها ودعم النشر"
             >
               <Download className="w-4 h-4" />
               تصدير المنتجات (JSON)
             </button>
 
-            <label className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl transition flex items-center gap-1.5 cursor-pointer shadow">
+            <label className="px-3.5 py-2 bg-gold-500 hover:bg-gold-400 text-gold-950 text-xs font-bold rounded-xl transition flex items-center gap-1.5 cursor-pointer shadow">
               <Upload className="w-4 h-4" />
               استيراد المنتجات
               <input type="file" accept=".json" onChange={handleImportJson} className="hidden" />
@@ -332,16 +310,6 @@ export const LandingPagesAdminView: React.FC<LandingPagesAdminViewProps> = ({ on
           </div>
 
           <div className="flex items-center gap-3 flex-wrap">
-            <button
-              onClick={() => {
-                setIsCjModalOpen(true);
-                handleSearchCj(); // Auto-load initial list on open
-              }}
-              className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-xl shadow-lg shadow-indigo-600/20 transition flex items-center gap-2 text-sm"
-            >
-              <Globe className="w-5 h-5 text-indigo-200" />
-              استيراد من CJ Dropshipping
-            </button>
             <button
               onClick={() => {
                 setEditingProduct(null);
@@ -354,8 +322,10 @@ export const LandingPagesAdminView: React.FC<LandingPagesAdminViewProps> = ({ on
                 setProdUrl('');
                 setSecondaryImages(['']);
                 setProdVideoUrl('');
+                setProdAdditionalVideoUrls([]);
+                setHomeMediaType('image');
               }}
-              className="px-5 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-xl shadow-lg shadow-amber-500/20 transition flex items-center gap-2 text-sm"
+              className="px-5 py-2.5 bg-gold-500 hover:bg-gold-400 text-gold-950 font-bold rounded-xl shadow-lg shadow-gold-500/20 transition flex items-center gap-2 text-sm"
             >
               <Plus className="w-5 h-5" />
               {isAddingProduct ? 'إلغاء' : 'إضافة منتج / لاندينغ باج جديدة'}
@@ -364,7 +334,7 @@ export const LandingPagesAdminView: React.FC<LandingPagesAdminViewProps> = ({ on
               onClick={handleResetProducts}
               className="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl text-sm font-medium transition flex items-center gap-2 border border-slate-700"
             >
-              <RefreshCcw className="w-4 h-4 text-amber-400" />
+              <RefreshCcw className="w-4 h-4 text-gold-400" />
               استعادة الافتراضية
             </button>
           </div>
@@ -372,9 +342,9 @@ export const LandingPagesAdminView: React.FC<LandingPagesAdminViewProps> = ({ on
 
         {/* Add / Edit Product Modal or Form */}
         {(isAddingProduct || editingProduct) && (
-          <form onSubmit={handleSaveProduct} className="bg-slate-900 border-2 border-amber-500/50 rounded-2xl p-6 shadow-2xl space-y-6">
+          <form onSubmit={handleSaveProduct} className="bg-slate-900 border-2 border-gold-500/50 rounded-2xl p-6 shadow-2xl space-y-6">
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <h3 className="text-lg font-bold text-amber-400 flex items-center gap-2">
+              <h3 className="text-lg font-bold text-gold-400 flex items-center gap-2">
                 <Sparkles className="w-5 h-5" />
                 {editingProduct ? `تعديل معلومات المنتج: ${editingProduct.title}` : 'إضافة منتج جديد مع صفحة هبوط مدمجة'}
               </h3>
@@ -399,7 +369,7 @@ export const LandingPagesAdminView: React.FC<LandingPagesAdminViewProps> = ({ on
                     if (!heroHeadline) setHeroHeadline(e.target.value);
                   }}
                   placeholder="مثال: ساعة ذكية رياضية Ultra"
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-slate-100 focus:outline-none focus:border-amber-500 text-sm"
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-slate-100 focus:outline-none focus:border-gold-500 text-sm"
                 />
               </div>
 
@@ -411,7 +381,7 @@ export const LandingPagesAdminView: React.FC<LandingPagesAdminViewProps> = ({ on
                   value={prodImage}
                   onChange={(e) => setProdImage(e.target.value)}
                   placeholder="أدخل رابط صورة المنتج الحقيقية (https://...)"
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-slate-100 focus:outline-none focus:border-amber-500 text-sm"
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-slate-100 focus:outline-none focus:border-gold-500 text-sm"
                 />
               </div>
 
@@ -423,19 +393,19 @@ export const LandingPagesAdminView: React.FC<LandingPagesAdminViewProps> = ({ on
                   onChange={(e) => setProdUrl(e.target.value)}
                   placeholder="https://..."
                   dir="ltr"
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-slate-100 focus:outline-none focus:border-amber-500 text-sm"
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-slate-100 focus:outline-none focus:border-gold-500 text-sm"
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-slate-300 mb-2">السعر الحالي (بالريال) *</label>
+                <label className="block text-sm font-medium text-slate-300 mb-2">السعر الحالي (بالدرهم) *</label>
                 <input
                   type="number"
                   required
                   value={prodPrice}
                   onChange={(e) => setProdPrice(e.target.value)}
                   placeholder="199"
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-slate-100 focus:outline-none focus:border-amber-500 text-sm"
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-slate-100 focus:outline-none focus:border-gold-500 text-sm"
                 />
               </div>
 
@@ -446,7 +416,7 @@ export const LandingPagesAdminView: React.FC<LandingPagesAdminViewProps> = ({ on
                   value={prodOldPrice}
                   onChange={(e) => setProdOldPrice(e.target.value)}
                   placeholder="399"
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-slate-100 focus:outline-none focus:border-amber-500 text-sm"
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-slate-100 focus:outline-none focus:border-gold-500 text-sm"
                 />
               </div>
 
@@ -457,7 +427,7 @@ export const LandingPagesAdminView: React.FC<LandingPagesAdminViewProps> = ({ on
                   value={prodBadge}
                   onChange={(e) => setProdBadge(e.target.value)}
                   placeholder="🔥 عرض خاص - توصيل مجاني"
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-slate-100 focus:outline-none focus:border-amber-500 text-sm"
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-slate-100 focus:outline-none focus:border-gold-500 text-sm"
                 />
               </div>
 
@@ -468,7 +438,7 @@ export const LandingPagesAdminView: React.FC<LandingPagesAdminViewProps> = ({ on
                   value={heroHeadline}
                   onChange={(e) => setHeroHeadline(e.target.value)}
                   placeholder="مثال: امتلك المنتج الأكثر طلباً..."
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-slate-100 focus:outline-none focus:border-amber-500 text-sm"
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-slate-100 focus:outline-none focus:border-gold-500 text-sm"
                 />
               </div>
             </div>
@@ -476,14 +446,14 @@ export const LandingPagesAdminView: React.FC<LandingPagesAdminViewProps> = ({ on
             {/* Unified Media Section (Secondary Images and Promo Video next to each other) */}
             <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800 space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800/60 pb-3">
-                <label className="block text-xs font-bold text-amber-400 flex items-center gap-1.5">
+                <label className="block text-xs font-bold text-gold-400 flex items-center gap-1.5">
                   <ImageIcon className="w-4 h-4" /> روابط الصور الفرعية والفيديو الترويجي (اختياري)
                 </label>
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     onClick={handleAddSecondaryImage}
-                    className="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black rounded-xl text-xs flex items-center gap-1 shadow transition"
+                    className="px-3 py-1.5 bg-gold-500 hover:bg-gold-400 text-gold-950 font-black rounded-xl text-xs flex items-center gap-1 shadow transition"
                   >
                     <Plus className="w-3.5 h-3.5" /> إضافة صورة فرعية (+)
                   </button>
@@ -501,6 +471,7 @@ export const LandingPagesAdminView: React.FC<LandingPagesAdminViewProps> = ({ on
                           const videoId = `video-${Date.now()}`;
                           const dbUrl = await storeVideoBlob(videoId, file);
                           setProdVideoUrl(dbUrl);
+                          setHomeMediaType('video');
                         } catch (err) {
                           alert('حدث خطأ أثناء حفظ الفيديو في الذاكرة المخصصة للمتصفح');
                         } finally {
@@ -511,7 +482,7 @@ export const LandingPagesAdminView: React.FC<LandingPagesAdminViewProps> = ({ on
                   />
                   <label
                     htmlFor="manual-video-upload"
-                    className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white font-black rounded-xl text-xs flex items-center gap-1.5 cursor-pointer transition select-none shadow"
+                    className="px-3 py-1.5 bg-gold-500 hover:bg-gold-400 text-gold-950 font-black rounded-xl text-xs flex items-center gap-1.5 cursor-pointer transition select-none shadow"
                   >
                     <Upload className="w-3.5 h-3.5" />
                     {manualVideoUploading ? 'جاري التحويل...' : 'تحميل فيديو ترويجي 📤'}
@@ -549,7 +520,7 @@ export const LandingPagesAdminView: React.FC<LandingPagesAdminViewProps> = ({ on
                           setDraggedIndex(null);
                         }}
                         className={`flex items-center gap-1.5 p-1 rounded-xl transition-all ${
-                          draggedIndex === idx ? 'bg-indigo-600/20 border border-dashed border-indigo-500 scale-[1.01]' : 'border border-transparent'
+                          draggedIndex === idx ? 'bg-gold-600/20 border border-dashed border-gold-500 scale-[1.01]' : 'border border-transparent'
                         }`}
                       >
                         {/* Drag Handle */}
@@ -563,7 +534,7 @@ export const LandingPagesAdminView: React.FC<LandingPagesAdminViewProps> = ({ on
                             type="button"
                             disabled={idx === 0}
                             onClick={() => handleMoveSecondaryImage(idx, 'up')}
-                            className="p-0.5 text-slate-500 hover:text-amber-400 disabled:opacity-20 disabled:hover:text-slate-500 transition"
+                            className="p-0.5 text-slate-500 hover:text-gold-400 disabled:opacity-20 disabled:hover:text-slate-500 transition"
                             title="ترقية لأعلى"
                           >
                             <ArrowUp className="w-3 h-3" />
@@ -572,7 +543,7 @@ export const LandingPagesAdminView: React.FC<LandingPagesAdminViewProps> = ({ on
                             type="button"
                             disabled={idx === secondaryImages.length - 1}
                             onClick={() => handleMoveSecondaryImage(idx, 'down')}
-                            className="p-0.5 text-slate-500 hover:text-amber-400 disabled:opacity-20 disabled:hover:text-slate-500 transition"
+                            className="p-0.5 text-slate-500 hover:text-gold-400 disabled:opacity-20 disabled:hover:text-slate-500 transition"
                             title="تخفيض لأسفل"
                           >
                             <ArrowDown className="w-3 h-3" />
@@ -584,7 +555,7 @@ export const LandingPagesAdminView: React.FC<LandingPagesAdminViewProps> = ({ on
                           value={imgUrl}
                           onChange={(e) => handleUpdateSecondaryImage(idx, e.target.value)}
                           placeholder={`رابط الصورة الفرعية رقم ${idx + 1} (https://...)`}
-                          className="flex-1 bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:border-amber-500 focus:outline-none font-mono"
+                          className="flex-1 bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:border-gold-500 focus:outline-none font-mono"
                         />
                         {secondaryImages.length > 1 && (
                           <button
@@ -607,9 +578,12 @@ export const LandingPagesAdminView: React.FC<LandingPagesAdminViewProps> = ({ on
                     <input
                       type="text"
                       value={prodVideoUrl}
-                      onChange={(e) => setProdVideoUrl(e.target.value)}
+                      onChange={(e) => {
+                        setProdVideoUrl(e.target.value);
+                        if (e.target.value.trim()) setHomeMediaType('video');
+                      }}
                       placeholder="https://... رابط فيديو MP4 مباشر أو يوتيوب"
-                      className="flex-1 bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-amber-500 font-mono"
+                      className="flex-1 bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-gold-500 font-mono"
                     />
                     {prodVideoUrl && (
                       <button
@@ -622,8 +596,53 @@ export const LandingPagesAdminView: React.FC<LandingPagesAdminViewProps> = ({ on
                     )}
                   </div>
 
+                  <div className="space-y-2">
+                    {prodAdditionalVideoUrls.map((videoUrl, index) => (
+                      <div key={index} className="flex gap-2">
+                        <input
+                          type="url"
+                          value={videoUrl}
+                          onChange={(e) => {
+                            const updated = [...prodAdditionalVideoUrls];
+                            updated[index] = e.target.value;
+                            setProdAdditionalVideoUrls(updated);
+                            if (e.target.value.trim()) setHomeMediaType('video');
+                          }}
+                          placeholder={`رابط الفيديو الإضافي ${index + 1}`}
+                          className="flex-1 bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-gold-500 font-mono"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setProdAdditionalVideoUrls(prodAdditionalVideoUrls.filter((_, videoIndex) => videoIndex !== index))}
+                          className="px-3 py-2 bg-red-600/10 hover:bg-red-600/20 text-red-400 border border-red-500/20 rounded-xl text-xs font-bold transition"
+                        >
+                          حذف
+                        </button>
+                      </div>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => setProdAdditionalVideoUrls([...prodAdditionalVideoUrls, ''])}
+                      className="text-[11px] font-bold text-gold-300 hover:text-gold-200"
+                    >
+                      + إضافة فيديو آخر
+                    </button>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-slate-300 mb-1">المعروض في بطاقة المنتج بالرئيسية</label>
+                    <select
+                      value={homeMediaType}
+                      onChange={(e) => setHomeMediaType(e.target.value as 'image' | 'video')}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-gold-500"
+                    >
+                      <option value="image">صورة المنتج</option>
+                      <option value="video" disabled={!prodVideoUrl.trim() && !prodAdditionalVideoUrls.some(url => url.trim())}>فيديو المنتج</option>
+                    </select>
+                  </div>
+
                   {prodVideoUrl && (
-                    <div className="text-[10px] text-emerald-400 font-bold flex items-center gap-1.5 bg-emerald-950/20 p-2 rounded-lg border border-emerald-500/20 mt-1 animate-fade-in">
+                    <div className="text-[10px] text-gold-400 font-bold flex items-center gap-1.5 bg-gold-950/20 p-2 rounded-lg border border-gold-500/20 mt-1 animate-fade-in">
                       <span>✓ تم تجهيز الفيديو بنجاح وجاهز للنشر!</span>
                     </div>
                   )}
@@ -641,7 +660,7 @@ export const LandingPagesAdminView: React.FC<LandingPagesAdminViewProps> = ({ on
                   if (!heroSubtext) setHeroSubtext(e.target.value);
                 }}
                 placeholder="اكتب تفاصيل المنتج ومميزاته التي ستظهر في المتجر وصفحة الهبوط..."
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-slate-100 focus:outline-none focus:border-amber-500 text-sm"
+                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-slate-100 focus:outline-none focus:border-gold-500 text-sm"
               />
             </div>
 
@@ -655,7 +674,7 @@ export const LandingPagesAdminView: React.FC<LandingPagesAdminViewProps> = ({ on
               </button>
               <button
                 type="submit"
-                className="px-6 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-xl text-sm transition shadow-lg shadow-amber-500/20"
+                className="px-6 py-2.5 bg-gold-500 hover:bg-gold-400 text-gold-950 font-bold rounded-xl text-sm transition shadow-lg shadow-gold-500/20"
               >
                 {editingProduct ? 'حفظ التعديلات' : 'حفظ ونشر المنتج في المتجر'}
               </button>
@@ -671,7 +690,7 @@ export const LandingPagesAdminView: React.FC<LandingPagesAdminViewProps> = ({ on
               <div
                 key={product.id}
                 className={`bg-slate-900 border rounded-2xl p-5 flex flex-col justify-between transition shadow-xl relative ${
-                  isSelected ? 'border-amber-500 ring-2 ring-amber-500/30 bg-slate-900/90' : 'border-slate-800 hover:border-slate-700'
+                  isSelected ? 'border-gold-500 ring-2 ring-gold-500/30 bg-slate-900/90' : 'border-slate-800 hover:border-slate-700'
                 }`}
               >
                 <div className="absolute top-4 right-4 z-10 flex items-center">
@@ -679,7 +698,7 @@ export const LandingPagesAdminView: React.FC<LandingPagesAdminViewProps> = ({ on
                     type="checkbox"
                     checked={isSelected}
                     onChange={() => handleToggleSelectProduct(product.id)}
-                    className="w-5 h-5 rounded border-slate-700 bg-slate-950 text-amber-500 focus:ring-amber-500 cursor-pointer shadow"
+                    className="w-5 h-5 rounded border-slate-700 bg-slate-950 text-gold-500 focus:ring-gold-500 cursor-pointer shadow"
                     title="تحديد للحذف الجماعي"
                   />
                 </div>
@@ -688,7 +707,7 @@ export const LandingPagesAdminView: React.FC<LandingPagesAdminViewProps> = ({ on
                   <div className="relative aspect-video rounded-xl overflow-hidden bg-slate-950 border border-slate-800">
                     <img src={product.image} alt={product.title} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
                     {product.badge && (
-                      <span className="absolute bottom-2 right-2 text-[10px] bg-amber-500 text-slate-950 font-bold px-2 py-0.5 rounded-md shadow">
+                      <span className="absolute bottom-2 right-2 text-[10px] bg-gold-500 text-gold-950 font-bold px-2 py-0.5 rounded-md shadow">
                         {product.badge}
                       </span>
                     )}
@@ -701,12 +720,12 @@ export const LandingPagesAdminView: React.FC<LandingPagesAdminViewProps> = ({ on
 
                   <div className="flex items-center justify-between pt-2">
                     <div>
-                      <span className="text-lg font-black text-amber-400">{product.price} ر.س</span>
+                      <span className="text-lg font-black text-gold-400">{product.price} د.م.</span>
                       {product.oldPrice && (
-                        <span className="text-xs text-slate-500 line-through mr-2">{product.oldPrice} ر.س</span>
+                        <span className="text-xs text-slate-500 line-through mr-2">{product.oldPrice} د.م.</span>
                       )}
                     </div>
-                    <span className="text-[10px] text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20">
+                    <span className="text-[10px] text-gold-400 bg-gold-500/10 px-2 py-0.5 rounded-full border border-gold-500/20">
                       متوفر {product.images && product.images.length > 0 ? `(${product.images.length + 1} صور)` : ''}
                     </span>
                   </div>
@@ -715,7 +734,7 @@ export const LandingPagesAdminView: React.FC<LandingPagesAdminViewProps> = ({ on
                 <div className="pt-4 mt-4 border-t border-slate-800 flex items-center justify-between gap-2">
                   <button
                     onClick={() => onNavigate('landing-detail', product.id)}
-                    className="px-3 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl transition text-xs font-semibold flex items-center gap-1 shadow"
+                    className="px-3 py-2 bg-gold-500 hover:bg-gold-400 text-gold-950 rounded-xl transition text-xs font-semibold flex items-center gap-1 shadow"
                   >
                     <Eye className="w-3.5 h-3.5" />
                     معاينة
@@ -724,7 +743,7 @@ export const LandingPagesAdminView: React.FC<LandingPagesAdminViewProps> = ({ on
                   <div className="flex items-center gap-1.5">
                     <button
                       onClick={() => handleOpenEdit(product)}
-                      className="px-3 py-1.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 rounded-xl transition border border-amber-500/20 text-xs font-semibold flex items-center gap-1"
+                      className="px-3 py-1.5 bg-gold-500/10 hover:bg-gold-500/20 text-gold-400 rounded-xl transition border border-gold-500/20 text-xs font-semibold flex items-center gap-1"
                       title="تعديل المنتج"
                     >
                       <Edit3 className="w-3.5 h-3.5" />
@@ -752,7 +771,7 @@ export const LandingPagesAdminView: React.FC<LandingPagesAdminViewProps> = ({ on
             <p className="text-slate-400 text-sm">لا توجد منتجات في المتجر حالياً.</p>
             <button
               onClick={handleResetProducts}
-              className="mt-4 px-4 py-2 bg-amber-500 text-slate-950 font-bold text-xs rounded-xl"
+              className="mt-4 px-4 py-2 bg-gold-500 text-gold-950 font-bold text-xs rounded-xl"
             >
               استعادة المنتجات الافتراضية
             </button>
@@ -824,159 +843,6 @@ export const LandingPagesAdminView: React.FC<LandingPagesAdminViewProps> = ({ on
           </div>
         )}
 
-        {/* CJ Dropshipping Import Modal */}
-        {isCjModalOpen && (
-          <div className="fixed inset-0 z-55 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in" dir="rtl">
-            <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-4xl w-full p-6 shadow-2xl space-y-6 text-slate-100 max-h-[90vh] overflow-y-auto">
-              
-              {/* Modal Header */}
-              <div className="flex items-center justify-between border-b border-slate-800 pb-4">
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 bg-indigo-600/10 text-indigo-400 rounded-2xl flex items-center justify-center shrink-0 border border-indigo-500/20">
-                    <Globe className="w-6 h-6" />
-                  </div>
-                  <div>
-                    <h3 className="text-lg font-bold text-white flex items-center gap-2">
-                      مستورد المنتجات التلقائي من CJ Dropshipping 🇸🇦
-                    </h3>
-                    <p className="text-xs text-slate-400">ابحث عن ملايين المنتجات من منصة CJ واستوردها لمتجرك بالريال السعودي وبصفحة هبوط مخصصة فوراً</p>
-                  </div>
-                </div>
-                <button
-                  onClick={() => setIsCjModalOpen(false)}
-                  className="text-slate-400 hover:text-white p-2 rounded-xl bg-slate-800 hover:bg-slate-700 transition"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              {/* Direct ID/SKU Importer Section */}
-              <AdminProductImporter onProductImported={() => {
-                refreshData();
-                setSuccessMsg('تم استيراد المنتج بنجاح ونشره بمتجر Oryx!');
-                setTimeout(() => setSuccessMsg(''), 4500);
-              }} />
-
-              <div className="border-t border-slate-800/80 pt-4">
-                <h4 className="text-xs font-bold text-amber-400 mb-3 flex items-center gap-1.5">
-                  <span>أو البحث العام وتصفح المنتجات:</span>
-                </h4>
-              </div>
-
-              {/* Search & Pricing Markup Settings */}
-              <form onSubmit={handleSearchCj} className="grid grid-cols-1 md:grid-cols-12 gap-4 bg-slate-950 p-4 rounded-2xl border border-slate-800">
-                <div className="md:col-span-6 relative">
-                  <label className="block text-xs font-bold text-slate-400 mb-1.5">ابحث عن منتجات بالاسم الإنجليزي (مثل Smart Watch, Humidifier):</label>
-                  <div className="relative">
-                    <Search className="absolute right-3.5 top-3 w-4 h-4 text-slate-400" />
-                    <input
-                      type="text"
-                      value={cjSearchQuery}
-                      onChange={(e) => setCjSearchQuery(e.target.value)}
-                      placeholder="ابحث في ملايين المنتجات..."
-                      className="w-full pr-10 pl-4 py-2 bg-slate-900 border border-slate-800 rounded-xl text-sm focus:outline-none focus:border-indigo-500 text-white"
-                    />
-                  </div>
-                </div>
-
-                <div className="md:col-span-4">
-                  <label className="block text-xs font-bold text-amber-400 mb-1.5">هامش الربح ومضاعف السعر (Markup):</label>
-                  <select
-                    value={cjMarkup}
-                    onChange={(e) => setCjMarkup(e.target.value)}
-                    className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-indigo-500 text-white font-bold"
-                  >
-                    <option value="1.5">1.5x (أرباح منخفضة)</option>
-                    <option value="2.0">2.0x (أرباح متوازنة)</option>
-                    <option value="2.5">2.5x (أرباح ممتازة - موصى به)</option>
-                    <option value="3.0">3.0x (أرباح عالية جداً)</option>
-                  </select>
-                </div>
-
-                <div className="md:col-span-2 flex items-end">
-                  <button
-                    type="submit"
-                    disabled={isCjLoading}
-                    className="w-full py-2 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-xl transition text-sm flex items-center justify-center gap-1.5 shadow disabled:opacity-50"
-                  >
-                    {isCjLoading ? 'جاري البحث...' : 'ابحث الآن 🔍'}
-                  </button>
-                </div>
-              </form>
-
-              {/* Products Display Container */}
-              <div className="space-y-4">
-                {isCjLoading ? (
-                  <div className="text-center py-20 space-y-3">
-                    <div className="w-10 h-10 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto"></div>
-                    <p className="text-sm text-slate-400">جاري جلب وقراءة المنتجات المتوفرة من منصة CJ Dropshipping...</p>
-                  </div>
-                ) : cjProducts.length === 0 ? (
-                  <div className="text-center py-16 bg-slate-950 rounded-2xl border border-slate-800 space-y-2">
-                    <Globe className="w-12 h-12 text-slate-700 mx-auto" />
-                    <h4 className="font-bold text-slate-400 text-sm">ابدأ بالبحث عن منتجاتك المفضلة</h4>
-                    <p className="text-xs text-slate-500 max-w-sm mx-auto">اكتب أي كلمة بالإنجليزية وانقر ابحث لجلب المنتجات والأسعار الحية فورا بالريال السعودي</p>
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-                    {cjProducts.map((item) => {
-                      const calculatedPriceInSar = Math.round(item.productPrice * Number(cjMarkup) * 3.75);
-                      return (
-                        <div
-                          key={item.pid}
-                          className="bg-slate-950 border border-slate-800 rounded-2xl p-3.5 flex flex-col justify-between gap-4 hover:border-indigo-500 transition shadow-lg group"
-                        >
-                          <div className="space-y-3">
-                            <div className="relative aspect-square rounded-xl overflow-hidden bg-slate-900 border border-slate-800">
-                              <img src={item.productImage} alt={item.productName} className="w-full h-full object-cover group-hover:scale-105 transition" referrerPolicy="no-referrer" />
-                              <span className="absolute bottom-2 right-2 bg-indigo-600 text-white text-[9px] font-bold px-2 py-0.5 rounded shadow">
-                                {item.categoryName || 'إلكترونيات'}
-                              </span>
-                            </div>
-                            <div>
-                              <h4 className="text-xs font-bold text-white line-clamp-2 leading-relaxed" title={item.productName}>
-                                {item.productName}
-                              </h4>
-                              <div className="flex items-center justify-between gap-2 mt-2 pt-2 border-t border-slate-800/60">
-                                <div>
-                                  <span className="text-[10px] text-slate-400 block">تكلفة المنتج الأصلية:</span>
-                                  <span className="text-xs text-slate-400 font-mono">${item.productPrice.toFixed(2)} USD</span>
-                                </div>
-                                <div className="text-left">
-                                  <span className="text-[10px] text-amber-400 font-bold block">سعر البيع بمتجرك:</span>
-                                  <span className="text-sm text-emerald-400 font-black">{calculatedPriceInSar} ر.س</span>
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-
-                          <button
-                            onClick={() => handleImportCj(item)}
-                            className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black rounded-xl transition flex items-center justify-center gap-1.5 shadow"
-                          >
-                            <Download className="w-3.5 h-3.5" />
-                            استورد وانشر بصفحة هبوط مخصصة
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
-              {/* Footer */}
-              <div className="flex justify-end pt-4 border-t border-slate-800">
-                <button
-                  onClick={() => setIsCjModalOpen(false)}
-                  className="px-5 py-2.5 bg-slate-800 text-slate-300 hover:bg-slate-700 rounded-xl text-xs font-medium transition"
-                >
-                  إغلاق النافذة
-                </button>
-              </div>
-
-            </div>
-          </div>
-        )}
 
       </div>
     </div>

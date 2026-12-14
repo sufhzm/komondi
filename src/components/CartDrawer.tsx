@@ -38,7 +38,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
           {/* Header */}
           <div className="p-6 bg-slate-900 text-white flex items-center justify-between">
             <div className="flex items-center gap-2.5">
-              <ShoppingBag className="w-5 h-5 text-indigo-400" />
+              <ShoppingBag className="w-5 h-5 text-gold-400" />
               <h3 className="font-bold text-lg">سلة المشتريات ({cartItems.length})</h3>
             </div>
             <button
@@ -60,7 +60,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 <p className="text-xs text-slate-500">اختر بعض المنتجات الرائعة وأضفها إلى سلتك.</p>
                 <button
                   onClick={onClose}
-                  className="px-6 py-2.5 bg-indigo-600 text-white font-bold text-xs rounded-xl shadow-md"
+                  className="lux-cta px-6 py-2.5 font-bold text-xs rounded-xl"
                 >
                   تصفح المنتجات
                 </button>
@@ -76,8 +76,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   />
                   <div className="flex-1 min-w-0">
                     <h4 className="font-bold text-slate-900 text-sm truncate">{item.product.title}</h4>
-                    <p className="text-indigo-600 font-bold text-sm mt-1">
-                      {item.product.price} <span className="text-xs">ر.س</span>
+                    <p className="text-gold-700 font-bold text-sm mt-1">
+                      {item.product.price} <span className="text-xs">د.م.</span>
                     </p>
 
                     <div className="flex items-center justify-between mt-3">
@@ -99,7 +99,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 
                       <button
                         onClick={() => onRemoveItem(item.product.id)}
-                        className="text-slate-400 hover:text-rose-600 p-1 transition-colors"
+                        className="text-slate-400 hover:text-gold-600 p-1 transition-colors"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -115,17 +115,17 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
             <div className="p-6 bg-slate-50 border-t border-slate-200 space-y-4">
               <div className="flex items-center justify-between">
                 <span className="text-sm font-semibold text-slate-600">المجموع الإجمالي:</span>
-                <span className="text-2xl font-black text-indigo-600">{totalAmount} ر.س</span>
+                <span className="text-2xl font-black text-gold-700">{totalAmount} د.م.</span>
               </div>
 
-              <div className="flex items-center gap-1.5 text-xs text-emerald-700 bg-emerald-50 p-2.5 rounded-xl border border-emerald-200">
-                <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+              <div className="flex items-center gap-1.5 text-xs text-gold-800 bg-gold-50 p-2.5 rounded-xl border border-gold-200">
+                <ShieldCheck className="w-4 h-4 text-gold-700 shrink-0" />
                 <span>الشحن مجاني والدفع عند استلام الطلب.</span>
               </div>
 
               <button
                 onClick={onCheckout}
-                className="w-full py-4 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-2xl shadow-lg shadow-indigo-600/30 transition-all flex items-center justify-center gap-2"
+                className="lux-cta w-full py-4 font-bold rounded-2xl flex items-center justify-center gap-2"
               >
                 <span>إتمام الطلب الآن (الدفع عند الاستلام)</span>
                 <ArrowRight className="w-4 h-4 rotate-180" />

@@ -6,3 +6,11 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# Social bots worker runtime state (generated locally)
+bots-worker/state.json
+bots-worker/state.json.*
+bots-worker/settings.json
+bots-worker/worker.pid
+bots-worker/state.test.json
+bots-worker/tiktok-token.json

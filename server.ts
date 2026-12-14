@@ -5,6 +5,25 @@ import { fileURLToPath } from 'url';
 import fs from 'fs';
 import dotenv from 'dotenv';
 import { GoogleGenAI } from "@google/genai";
+import { createGoogle } from '@ai-sdk/google';
+import { createOpenRouter } from '@openrouter/ai-sdk-provider';
+import { generateText } from 'ai';
+import { initializeApp as initializeFirebaseApp } from 'firebase/app';
+import {
+  collection as firebaseCollection,
+  getDocs as firebaseGetDocs,
+  getFirestore as getFirebaseFirestore
+} from 'firebase/firestore';
+import { PLATFORM_KEYS } from './bots-worker/config';
+import {
+  confirmBotsWorkerStarted,
+  getBotsPanelSnapshot,
+  runBotTest,
+  saveBotsPanelSettings,
+  startBotsWorker,
+  stopBotsWorker
+} from './bots-worker/control';
+import type { PlatformKey } from './bots-worker/types';
 
 dotenv.config();
 
@@ -17,12 +36,326 @@ async function startServer() {
 
   const CJ_ACCESS_TOKEN = process.env.CJ_ACCESS_TOKEN || '';
 
+  // ---------------------------------------------------------------------------
+  // Read-only products feed for the independent social bots worker.
+  // The customer storefront still reads Firestore directly from src/; this
+  // endpoint only exposes the same public catalogue to bots-worker/.
+  // It never exposes tokens, orders, or admin data.
+  // ---------------------------------------------------------------------------
+  const BOTS_PRODUCTS_FILE_PATH = path.resolve(__dirname, 'src/data/savedProducts.json');
+  const FIREBASE_APP_CONFIG_PATH = path.resolve(__dirname, 'firebase-applet-config.json');
+  let botsFirebaseDb: any = null;
+
+  const withTimeout = <T>(promise: Promise<T>, ms: number, label: string): Promise<T> =>
+    new Promise<T>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`${label} timeout after ${ms}ms`)), ms);
+      promise.then(
+        (value) => {
+          clearTimeout(timer);
+          resolve(value);
+        },
+        (error) => {
+          clearTimeout(timer);
+          reject(error);
+        }
+      );
+    });
+
+  const getBotsFirebaseDb = () => {
+    if (botsFirebaseDb) return botsFirebaseDb;
+    try {
+      const firebaseConfig = JSON.parse(fs.readFileSync(FIREBASE_APP_CONFIG_PATH, 'utf-8'));
+      const firebaseApp = initializeFirebaseApp(firebaseConfig, 'komondi-bots-products');
+      botsFirebaseDb = getFirebaseFirestore(
+        firebaseApp,
+        firebaseConfig.firestoreDatabaseId || '(default)'
+      );
+      return botsFirebaseDb;
+    } catch (error: any) {
+      console.warn(`[products-api] Firebase web SDK unavailable: ${error?.message || error}`);
+      return null;
+    }
+  };
+
+  const extractProductsArray = (payload: any): any[] => {
+    if (Array.isArray(payload)) return payload;
+    if (Array.isArray(payload?.products)) return payload.products;
+    if (Array.isArray(payload?.data)) return payload.data;
+    if (Array.isArray(payload?.data?.list)) return payload.data.list;
+    if (Array.isArray(payload?.list)) return payload.list;
+    return [];
+  };
+
+  const readLocalProductsFeed = (): any[] => {
+    try {
+      if (!fs.existsSync(BOTS_PRODUCTS_FILE_PATH)) return [];
+      return extractProductsArray(
+        JSON.parse(fs.readFileSync(BOTS_PRODUCTS_FILE_PATH, 'utf-8'))
+      );
+    } catch (error: any) {
+      console.warn(`[products-api] Local products file ignored: ${error?.message || error}`);
+      return [];
+    }
+  };
+
+  const readCloudProductsFeed = async (): Promise<any[]> => {
+    const db = getBotsFirebaseDb();
+    if (!db) return [];
+    const snapshot = await withTimeout(
+      firebaseGetDocs(firebaseCollection(db, 'products')),
+      10000,
+      'Firestore products'
+    );
+    return snapshot.docs
+      .map((docSnap: any) => {
+        const data = docSnap.data();
+        return { ...data, id: data?.id || docSnap.id };
+      })
+      .filter((product: any) => product && (product.id || product.title));
+  };
+
+  app.get('/api/products', async (_req, res) => {
+    try {
+      const cloudProducts = await readCloudProductsFeed();
+      if (cloudProducts.length > 0) {
+        return res.json(cloudProducts);
+      }
+    } catch (error: any) {
+      console.warn(
+        `[products-api] Cloud source unavailable, using local file: ${error?.message || error}`
+      );
+    }
+    return res.json(readLocalProductsFeed());
+  });
+
+  // ---------------------------------------------------------------------------
+  // Admin panel: bot settings + background worker control.
+  // Local requests are allowed by default; remote access requires
+  // BOTS_ADMIN_TOKEN (sent as x-bots-admin-token). No credential is ever read
+  // back to the browser: only booleans indicating whether each bot is configured.
+  // ---------------------------------------------------------------------------
+  const BOTS_ADMIN_TOKEN = (process.env.BOTS_ADMIN_TOKEN || '').trim();
+
+  const isLocalRequest = (req: express.Request): boolean => {
+    const address = (req.socket.remoteAddress || '').replace(/^::ffff:/, '');
+    return address === '' || address === '127.0.0.1' || address === '::1' || address === 'localhost';
+  };
+
+  const botsAdminGuard = (
+    req: express.Request,
+    res: express.Response,
+    next: express.NextFunction
+  ) => {
+    if (BOTS_ADMIN_TOKEN) {
+      const token = String(req.header('x-bots-admin-token') || '');
+      if (token && token === BOTS_ADMIN_TOKEN) return next();
+      return res.status(403).json({ error: 'رمز التحكم غير صالح أو مفقود.' });
+    }
+
+    if (!isLocalRequest(req)) {
+      return res.status(403).json({
+        error: 'تحكم البوتات متاح من localhost فقط. عيّن BOTS_ADMIN_TOKEN للوصول عن بعد.'
+      });
+    }
+
+    const origin = req.header('origin');
+    if (origin) {
+      try {
+        if (new URL(origin).host !== req.header('host')) {
+          return res.status(403).json({ error: 'طلب غير مسموح من أصل مختلف.' });
+        }
+      } catch {
+        return res.status(403).json({ error: 'طلب غير مسموح من أصل غير صالح.' });
+      }
+    }
+
+    return next();
+  };
+
+  app.get('/api/bots', botsAdminGuard, (_req, res) => {
+    try {
+      res.json(getBotsPanelSnapshot());
+    } catch (error: any) {
+      res.status(500).json({ error: `تعذر قراءة حالة البوتات: ${error?.message || error}` });
+    }
+  });
+
+  app.put('/api/bots', botsAdminGuard, (req, res) => {
+    const result = saveBotsPanelSettings(req.body);
+    if (!result.ok) {
+      return res.status(result.status).json({ error: result.error });
+    }
+    return res.json(result.data);
+  });
+
+  app.post('/api/bots/worker/start', botsAdminGuard, async (_req, res) => {
+    const started = startBotsWorker();
+    if (!started.ok) {
+      return res.status(started.status).json({ error: started.error });
+    }
+
+    // Give tsx a moment to boot before reporting success.
+    const check = await confirmBotsWorkerStarted();
+    if (!check.ok) {
+      return res.status(check.status).json({ error: check.error, output: check.data?.output });
+    }
+
+    return res.json({ ok: true, pid: check.data?.pid ?? null, already: started.data?.already ?? false });
+  });
+
+  app.post('/api/bots/worker/stop', botsAdminGuard, (_req, res) => {
+    const result = stopBotsWorker();
+    if (!result.ok) {
+      return res.status(result.status).json({ error: result.error });
+    }
+    return res.json({ ok: true, stopped: result.data?.stopped ?? true });
+  });
+
+  app.post('/api/bots/:key/test', botsAdminGuard, async (req, res) => {
+    const key = String(req.params.key || '') as PlatformKey;
+    if (!PLATFORM_KEYS.includes(key)) {
+      return res.status(400).json({ error: `منصة غير معروفة: ${key}` });
+    }
+    try {
+      const result = await runBotTest(key);
+      return res.json(result);
+    } catch (error: any) {
+      return res.status(500).json({ error: `تعذر تشغيل التجربة: ${error?.message || error}` });
+    }
+  });
+
   const ai = new GoogleGenAI({
     apiKey: process.env.GEMINI_API_KEY,
     httpOptions: {
       headers: {
         'User-Agent': 'aistudio-build'
       }
+    }
+  });
+
+  app.post('/api/ai/product-copy', async (req, res) => {
+    const { provider, field, title, description, sku, price, current, features } = req.body ?? {};
+    const validProviders = ['gemini', 'openrouter'];
+    const fieldInstructions: Record<string, string> = {
+      title: 'عنوان منتج احترافي وسليم لغوياً من 4 إلى 8 كلمات. اذكر نوع المنتج وأهم ميزة مؤكدة فقط. لا تكتب مقدمة أو شرحاً أو كلمات عامة مثل منتج رائع.',
+      badge: 'شارة عرض قصيرة جداً وجذابة، دون ادعاء خصم أو توصيل مجاني غير مذكور.',
+      headline: 'عنوان رئيسي قصير وجذاب لصفحة الهبوط، دون وعود غير مثبتة.',
+      description: 'أنشئ تفاصيل تسويقية منظمة مثل صفحة منتج احترافية: مقدمة جذابة من جملتين، ثم عنوان "📦 المحتويات والمواصفات:" وتحته 2 إلى 5 نقاط مرقمة بالمواصفات والمحتويات المؤكدة، ثم عنوان "✨ المميزات:" وتحته 2 إلى 4 فوائد تبدأ بـ ✅، واختم بدعوة واضحة للطلب. النص المصدر قد يكون موحّداً (مقدمة ومواصفات ومميزات في حقل واحد): أعد تنظيم ما فيه من مواصفات ومميزات كما هو دون حذف المعلومة المؤكدة، واستخدم المميزات المؤكدة فقط؛ إذا نقصت المعلومات قلل عدد النقاط ولا تخترع أي مواصفة أو محتوى أو ضمان. أكمل النص كاملاً حتى دعوة الطلب ولا توقفه في المنتصف.'
+    };
+
+    if (
+      !validProviders.includes(provider) ||
+      typeof field !== 'string' ||
+      !Object.prototype.hasOwnProperty.call(fieldInstructions, field) ||
+      !['title', 'description', 'sku', 'price', 'current', 'features'].every((key) =>
+        req.body[key] === undefined || typeof req.body[key] === 'string'
+      )
+    ) {
+      return res.status(400).json({ error: 'بيانات طلب التوليد غير صالحة.' });
+    }
+
+    const productTitle = String(title || '').trim().slice(0, 200);
+    const productDescription = String(description || '').trim().slice(0, 3000);
+    const productSku = String(sku || '').trim().slice(0, 100);
+    const productPrice = String(price || '').trim().slice(0, 30);
+    const currentText = String(current || '').trim().slice(0, 3000);
+    const productFeatures = String(features || '').trim().slice(0, 1500);
+
+    if (!productTitle && !productDescription && !productSku && !productFeatures) {
+      return res.status(400).json({ error: 'أدخل اسم المنتج أو وصفه أو مميزاته قبل التوليد.' });
+    }
+
+    const apiKey = provider === 'gemini'
+      ? process.env.GEMINI_API_KEY
+      : process.env.OPENROUTER_API_KEY;
+    if (!apiKey) {
+      const keyName = provider === 'gemini' ? 'GEMINI_API_KEY' : 'OPENROUTER_API_KEY';
+      return res.status(503).json({ error: `مفتاح ${keyName} غير مضبوط في إعدادات السيرفر.` });
+    }
+
+    const operation = currentText ? 'أعد كتابة المسودة الحالية بصياغة احترافية' : 'اكتب نصاً جديداً بصياغة احترافية';
+    // The admin form now has ONE unified details field: its text (sent as both
+    // `description` and `current`) is the source of truth for specs/features.
+    const descriptionContext = field === 'description'
+      ? (productDescription || currentText || 'غير متوفر')
+      : productDescription || 'غير متوفر';
+    const currentLine = field === 'description'
+      ? ''
+      : `\n- النص الحالي للمراجعة فقط، وليس مصدراً مؤكداً للمواصفات: ${currentText || 'لا يوجد'}`;
+    const prompt = `أنت كاتب إعلانات تجارة إلكترونية محترف للسوق المغربي. اكتب بالعربية الفصحى السليمة والطبيعية، بأسلوب واضح ومقنع وغير مبالغ فيه.
+${operation} للحقل التالي: ${fieldInstructions[field]}
+أعد النص المطلوب فقط، بلا علامات اقتباس أو شرح أو كلمات إنجليزية عشوائية. راجع الإملاء والنحو قبل الإجابة.
+معلومات المنتج:
+- الاسم: ${productTitle || 'غير متوفر'}
+- الوصف/المعلومات المصدرية: ${descriptionContext}
+- SKU: ${productSku || 'غير متوفر'}
+- السعر: ${productPrice || 'غير متوفر'} درهم
+- المميزات المؤكدة: ${productFeatures || 'لم تُذكر كنقاط منفصلة؛ استخرج المميزات والمواصفات المذكورة في الوصف أعلاه فقط ولا تخترع غيرها.'}${currentLine}
+لا تخترع مواصفات أو نتائج صحية أو تخفيضات أو ضمانات. لا تكرر SKU. اجعل العنوان مختصراً والوصف مناسباً لصفحة منتج مغربية.`;
+
+    // Gemini 3.x / Nemotron are reasoning models: their hidden thinking tokens
+    // count against maxOutputTokens, so the previous 100/550 budgets returned
+    // empty or truncated gibberish. Disable/minimise thinking, raise the
+    // budget, add a timeout, and fall back to the other provider on failure.
+    const cleanGeneratedText = (raw: string) => raw
+      .trim()
+      .replace(/^```[a-zA-Z]*\s*\n?/, '')
+      .replace(/\n?```\s*$/, '')
+      .trim()
+      .replace(/^["«“]([\s\S]*)["»”]$/, '$1')
+      .trim();
+
+    const isUsableText = (text: string) => field === 'description'
+      ? text.length >= 40 && !text.startsWith('.')
+      : text.length >= 5;
+
+    const generateWithProvider = async (targetProvider: string): Promise<string> => {
+      const targetKey = targetProvider === 'gemini'
+        ? process.env.GEMINI_API_KEY
+        : process.env.OPENROUTER_API_KEY;
+      if (!targetKey) {
+        throw new Error(`${targetProvider} API key is not configured.`);
+      }
+      const model = targetProvider === 'gemini'
+        ? createGoogle({ apiKey: targetKey })(process.env.GEMINI_COPY_MODEL || 'gemini-3.8-flash')
+        : createOpenRouter({ apiKey: targetKey }).chat(process.env.OPENROUTER_COPY_MODEL || 'nvidia/nemotron-3-ultra-550b-a55b:free');
+      const { text } = await generateText({
+        model,
+        prompt,
+        temperature: 0.35,
+        // Room for reasoning tokens + the full visible answer.
+        maxOutputTokens: field === 'description' ? 4000 : 1200,
+        providerOptions: targetProvider === 'gemini'
+          ? { google: { thinkingConfig: { thinkingBudget: 0 } } }
+          : { openrouter: { reasoning: { effort: 'low', exclude: true } } },
+        abortSignal: AbortSignal.timeout(60000)
+      });
+      const cleaned = cleanGeneratedText(text);
+      if (!isUsableText(cleaned)) {
+        throw new Error(`Unusable/truncated response from ${targetProvider}: "${cleaned.slice(0, 120)}"`);
+      }
+      return cleaned;
+    };
+
+    try {
+      const text = await generateWithProvider(provider);
+      return res.json({ text, provider });
+    } catch (error) {
+      console.error(`Product copy generation failed (${provider}/${field}):`, error);
+      const fallbackProvider = provider === 'gemini' ? 'openrouter' : 'gemini';
+      const fallbackKey = fallbackProvider === 'gemini'
+        ? process.env.GEMINI_API_KEY
+        : process.env.OPENROUTER_API_KEY;
+      if (fallbackKey) {
+        try {
+          const text = await generateWithProvider(fallbackProvider);
+          console.log(`Product copy fell back to ${fallbackProvider} (${field}).`);
+          return res.json({ text, provider: fallbackProvider });
+        } catch (fallbackError) {
+          console.error(`Product copy fallback failed (${fallbackProvider}/${field}):`, fallbackError);
+        }
+      }
+      return res.status(502).json({ error: 'تعذر توليد النص حالياً من جميع المزودين. تحقق من مفاتيح API وإعدادات النموذج في السيرفر ثم حاول مجدداً.' });
     }
   });
 
@@ -171,7 +504,7 @@ async function startServer() {
               productImageOsg: rawImg,
               sellPrice: 15.00,
               productSku: `SKU-${searchTarget}`,
-              description: rawDesc || `منتج ${cleanTitle} الفاخر والمميز مستورد ومضمون من أفضل مصانع CJ Dropshipping لعملائنا فـ السعودية.`
+              description: rawDesc || `منتج ${cleanTitle} الفاخر والمميز مستورد ومضمون من أفضل مصانع CJ Dropshipping لعملائنا في المغرب.`
             };
             console.log(`Live Scraper Successfully pulled product details for ${searchTarget}!`);
           }
@@ -258,7 +591,7 @@ async function startServer() {
             productName: 'Fuel Spray Can Household Kitchen Supplies Stainless Steel Oil Injection Bottle / بخاخ الزيت والخل الفولاذي المقاوم للصدأ للمطبخ والشواء',
             productImage: 'https://cc-west-usa.oss-us-west-1.aliyuncs.com/20201019/1603099901502.jpg',
             productImageOsg: 'https://cc-west-usa.oss-us-west-1.aliyuncs.com/20201019/1603099901502.jpg',
-            sellPrice: 0.83, // $0.83 equals 3.12 SAR sourcing cost
+            sellPrice: 0.83,
             productSku: 'CJYD208371502BY',
             description: 'بخاخ ورشاش الزيت والخل الفولاذي المقاوم للصدأ للمطبخ والطهي والشواء. تصميم عملي ومثالي للتحكم في كميات الزيت لتناول طعام صحي ولذيز وسهل التنظيف.'
           };
@@ -304,7 +637,7 @@ async function startServer() {
     }
   });
 
-  // 3. Create automatic order in CJ Dropshipping under Store "oryx"
+  // 3. Create an automatic order in CJ Dropshipping for the Komondi store.
   app.post('/api/cj/order', async (req, res) => {
     if (!CJ_ACCESS_TOKEN) {
       return res.status(503).json({ result: false, code: 503, message: 'CJ_ACCESS_TOKEN is not configured on the server' });
@@ -359,7 +692,11 @@ async function startServer() {
   // Mount Vite Server or Serve Build
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
-      server: { middlewareMode: true, hmr: true },
+      server: {
+        middlewareMode: true,
+        // Dedicated HMR port (Vite default 24678 clashes with other local Vite dev servers).
+        hmr: { port: Number(process.env.VITE_HMR_PORT) || 24679 },
+      },
       appType: 'custom'
     });
     app.use(vite.middlewares);
@@ -388,7 +725,7 @@ async function startServer() {
     });
   }
 
-  const port = process.env.PORT || 3000;
+  const port = process.env.PORT || 3001;
   app.listen(port, () => {
     console.log(`Server is running at http://localhost:${port}`);
   });
