@@ -14,3 +14,6 @@ bots-worker/settings.json
 bots-worker/worker.pid
 bots-worker/state.test.json
 bots-worker/tiktok-token.json
+
+.vercel
+.env*
