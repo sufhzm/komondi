@@ -10,12 +10,15 @@ import { LandingPagesAdminView } from './components/LandingPagesAdminView';
 import { BotsAdminView } from './components/BotsAdminView';
 import { LandingPageAdminBar } from './components/LandingPageAdminBar';
 import { GoogleSheetsConfigModal } from './components/GoogleSheetsConfigModal';
+import { AdminCodeModal } from './components/AdminCodeModal';
 import { WhatsAppButton } from './components/WhatsAppButton';
 import { Product, ViewMode } from './types';
 import { getSavedOrders } from './utils/orderStorage';
 import { getSavedProducts, fetchProductsFromFirestore } from './utils/productStorage';
 
-const ADMIN_MODE_KEY = 'komondi_admin_mode';
+const ADMIN_CODE = 'komondi@2021';
+const ADMIN_MODE_KEY = 'komondi_admin_session';
+const LEGACY_ADMIN_MODE_KEY = 'komondi_admin_mode';
 
 export default function App() {
   const [currentView, setCurrentView] = useState<ViewMode>('home');
@@ -24,12 +27,25 @@ export default function App() {
   const [isProductsLoading, setIsProductsLoading] = useState(true);
   
   const [isSheetsConfigOpen, setIsSheetsConfigOpen] = useState(false);
+  const [isAdminCodeOpen, setIsAdminCodeOpen] = useState(false);
   const [ordersCount, setOrdersCount] = useState(0);
 
   const [isAdminMode, setIsAdminMode] = useState<boolean>(() => {
-    const savedMode = localStorage.getItem(ADMIN_MODE_KEY);
-    return savedMode === 'true';
+    try {
+      return sessionStorage.getItem(ADMIN_MODE_KEY) === 'true';
+    } catch {
+      return false;
+    }
   });
+
+  useEffect(() => {
+    // The old flag opened the admin bar without a code; clear it on every device.
+    try {
+      localStorage.removeItem(LEGACY_ADMIN_MODE_KEY);
+    } catch {
+      // Storage can be unavailable in private browsing; ignore.
+    }
+  }, []);
 
   useEffect(() => {
     const productIdFromUrl = new URLSearchParams(window.location.search).get('product');
@@ -58,10 +74,28 @@ export default function App() {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  const toggleAdminMode = () => {
-    const next = !isAdminMode;
-    setIsAdminMode(next);
-    localStorage.setItem(ADMIN_MODE_KEY, String(next));
+  const handleSecretAdminClick = () => {
+    if (isAdminMode) {
+      setIsAdminMode(false);
+      try {
+        sessionStorage.removeItem(ADMIN_MODE_KEY);
+      } catch {
+        // Ignore unavailable storage.
+      }
+      return;
+    }
+    setIsAdminCodeOpen(true);
+  };
+
+  const handleAdminCodeSubmit = (code: string) => {
+    if (code !== ADMIN_CODE) return false;
+    setIsAdminMode(true);
+    try {
+      sessionStorage.setItem(ADMIN_MODE_KEY, 'true');
+    } catch {
+      // Ignore unavailable storage.
+    }
+    return true;
   };
 
   useEffect(() => {
@@ -208,7 +242,7 @@ export default function App() {
       {currentView !== 'landing-detail' && (
         <Footer
           onViewChange={(v) => handleViewChange(v)}
-          onSecretAdminClick={toggleAdminMode}
+          onSecretAdminClick={handleSecretAdminClick}
         />
       )}
 
@@ -216,6 +250,12 @@ export default function App() {
       <GoogleSheetsConfigModal
         isOpen={isSheetsConfigOpen}
         onClose={() => setIsSheetsConfigOpen(false)}
+      />
+
+      <AdminCodeModal
+        isOpen={isAdminCodeOpen}
+        onClose={() => setIsAdminCodeOpen(false)}
+        onSubmit={handleAdminCodeSubmit}
       />
 
       {/* Floating WhatsApp quick contact */}
