@@ -1,4 +1,5 @@
 import dotenv from 'dotenv';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ActiveHours, PlatformKey } from './types';
@@ -68,6 +69,11 @@ export interface XCredentials {
   accessToken: string;
   accessTokenSecret: string;
   apiUrl: string;
+  /** OAuth 2.0 user-context credentials (required for apps created after 2026-12-01). */
+  oauth2AccessToken: string;
+  oauth2RefreshToken: string;
+  clientId: string;
+  clientSecret: string;
 }
 
 export interface TikTokCredentials {
@@ -151,6 +157,39 @@ function trimTrailingSlash(value: string): string {
   return value.replace(/\/+$/, '');
 }
 
+/**
+ * Reads the access token saved by bots-worker/oauthServer.ts after the TikTok
+ * Login Kit authorization, so the worker can publish without extra env vars.
+ */
+function readTikTokTokenFile(): string {
+  return readJsonToken('tiktok-token.json', 'access_token');
+}
+
+/** Reads a token field from a JSON file written by the local OAuth server. */
+function readJsonToken(file: string, field: string): string {
+  try {
+    const filePath = path.resolve(HERE, file);
+    if (!fs.existsSync(filePath)) return '';
+    const parsed = JSON.parse(fs.readFileSync(filePath, 'utf-8')) as Record<string, unknown>;
+    const token = typeof parsed[field] === 'string' ? String(parsed[field]).trim() : '';
+    const expiresIn = Number(parsed.expires_in || 0);
+    const savedAt = Date.parse(String(parsed.savedAt || ''));
+    // Refresh tokens outlive access tokens, so only the access token expires.
+    if (
+      field === 'access_token' &&
+      token &&
+      expiresIn > 0 &&
+      Number.isFinite(savedAt) &&
+      Date.now() > savedAt + expiresIn * 1000
+    ) {
+      return '';
+    }
+    return token;
+  } catch {
+    return '';
+  }
+}
+
 function readCredentials(): PlatformCredentials {
   const graphVersion = str('META_GRAPH_VERSION', 'v23.0');
 
@@ -179,9 +218,13 @@ function readCredentials(): PlatformCredentials {
       accessToken: str('X_ACCESS_TOKEN', str('TWITTER_ACCESS_TOKEN')),
       accessTokenSecret: str('X_ACCESS_TOKEN_SECRET', str('TWITTER_ACCESS_TOKEN_SECRET')),
       apiUrl: str('X_API_URL', 'https://api.x.com/2/tweets'),
+      oauth2AccessToken: str('X_OAUTH2_ACCESS_TOKEN', readJsonToken('x-token.json', 'access_token')),
+      oauth2RefreshToken: str('X_OAUTH2_REFRESH_TOKEN', readJsonToken('x-token.json', 'refresh_token')),
+      clientId: str('X_CLIENT_ID'),
+      clientSecret: str('X_CLIENT_SECRET'),
     },
     tiktok: {
-      accessToken: str('TIKTOK_ACCESS_TOKEN'),
+      accessToken: str('TIKTOK_ACCESS_TOKEN', readTikTokTokenFile()),
       openId: str('TIKTOK_OPEN_ID'),
       webhookUrl: str('TIKTOK_WEBHOOK_URL'),
       apiUrl: str('TIKTOK_API_URL'),
@@ -199,10 +242,12 @@ export function platformHasCredentials(key: PlatformKey, credentials: PlatformCr
       return Boolean(credentials.telegram.botToken && credentials.telegram.chatId);
     case 'x':
       return Boolean(
-        credentials.x.apiKey &&
-          credentials.x.apiSecret &&
-          credentials.x.accessToken &&
-          credentials.x.accessTokenSecret
+        credentials.x.oauth2AccessToken ||
+          credentials.x.oauth2RefreshToken ||
+          (credentials.x.apiKey &&
+            credentials.x.apiSecret &&
+            credentials.x.accessToken &&
+            credentials.x.accessTokenSecret)
       );
     case 'tiktok':
       return Boolean(

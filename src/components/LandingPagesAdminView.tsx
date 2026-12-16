@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { Product, ViewMode } from '../types';
 import { getSavedProducts, deleteProduct, deleteProducts, resetProducts, saveCustomProduct, updateProduct, exportProductsJson, importProductsJson } from '../utils/productStorage';
 import { Plus, Trash2, ArrowRight, Eye, Sparkles, ShieldCheck, CheckCircle, Package, RefreshCcw, Image as ImageIcon, Edit3, X, Download, Upload, ChevronRight, GripVertical, ArrowUp, ArrowDown } from 'lucide-react';
-import { storeVideoBlob } from '../utils/videoDb';
 
 interface LandingPagesAdminViewProps {
   onNavigate: (view: ViewMode, productId?: string) => void;
@@ -31,7 +30,6 @@ export const LandingPagesAdminView: React.FC<LandingPagesAdminViewProps> = ({ on
   const [prodVideoUrl, setProdVideoUrl] = useState('');
   const [prodAdditionalVideoUrls, setProdAdditionalVideoUrls] = useState<string[]>([]);
   const [homeMediaType, setHomeMediaType] = useState<'image' | 'video'>('image');
-  const [manualVideoUploading, setManualVideoUploading] = useState(false);
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
 
   useEffect(() => {
@@ -376,11 +374,12 @@ export const LandingPagesAdminView: React.FC<LandingPagesAdminViewProps> = ({ on
               <div>
                 <label className="block text-sm font-medium text-slate-300 mb-2">رابط الصورة الرئيسية (Main Image URL) *</label>
                 <input
-                  type="url"
+                  type="text"
                   required
                   value={prodImage}
                   onChange={(e) => setProdImage(e.target.value)}
-                  placeholder="أدخل رابط صورة المنتج الحقيقية (https://...)"
+                  placeholder="رابط صورة المنتج (https://...) أو مسار محلي (/media/products/...)"
+                  dir="ltr"
                   className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-slate-100 focus:outline-none focus:border-gold-500 text-sm"
                 />
               </div>
@@ -457,36 +456,6 @@ export const LandingPagesAdminView: React.FC<LandingPagesAdminViewProps> = ({ on
                   >
                     <Plus className="w-3.5 h-3.5" /> إضافة صورة فرعية (+)
                   </button>
-                  
-                  <input
-                    type="file"
-                    accept="video/*"
-                    id="manual-video-upload"
-                    className="hidden"
-                    onChange={async (e) => {
-                      const file = e.target.files?.[0];
-                      if (file) {
-                        setManualVideoUploading(true);
-                        try {
-                          const videoId = `video-${Date.now()}`;
-                          const dbUrl = await storeVideoBlob(videoId, file);
-                          setProdVideoUrl(dbUrl);
-                          setHomeMediaType('video');
-                        } catch (err) {
-                          alert('حدث خطأ أثناء حفظ الفيديو في الذاكرة المخصصة للمتصفح');
-                        } finally {
-                          setManualVideoUploading(false);
-                        }
-                      }
-                    }}
-                  />
-                  <label
-                    htmlFor="manual-video-upload"
-                    className="px-3 py-1.5 bg-gold-500 hover:bg-gold-400 text-gold-950 font-black rounded-xl text-xs flex items-center gap-1.5 cursor-pointer transition select-none shadow"
-                  >
-                    <Upload className="w-3.5 h-3.5" />
-                    {manualVideoUploading ? 'جاري التحويل...' : 'تحميل فيديو ترويجي 📤'}
-                  </label>
                 </div>
               </div>
 
@@ -551,10 +520,11 @@ export const LandingPagesAdminView: React.FC<LandingPagesAdminViewProps> = ({ on
                         </div>
 
                         <input
-                          type="url"
+                          type="text"
                           value={imgUrl}
                           onChange={(e) => handleUpdateSecondaryImage(idx, e.target.value)}
-                          placeholder={`رابط الصورة الفرعية رقم ${idx + 1} (https://...)`}
+                          placeholder={`رابط الصورة الفرعية رقم ${idx + 1} (https://... أو /media/...)`}
+                          dir="ltr"
                           className="flex-1 bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:border-gold-500 focus:outline-none font-mono"
                         />
                         {secondaryImages.length > 1 && (
@@ -573,7 +543,10 @@ export const LandingPagesAdminView: React.FC<LandingPagesAdminViewProps> = ({ on
 
                 {/* Video Link Input & Status */}
                 <div className="space-y-2 border-t md:border-t-0 md:border-r border-slate-800/80 pt-3 md:pt-0 md:pr-4">
-                  <span className="block text-[11px] font-bold text-slate-400">رابط الفيديو الترويجي (MP4 أو يوتيوب):</span>
+                  <span className="block text-[11px] font-bold text-slate-400">رابط الفيديو الترويجي (MP4 مباشر أو يوتيوب):</span>
+                  <p className="text-[10px] text-slate-500 leading-relaxed">
+                    📌 لضمان ظهور الفيديو لكل الزوار بعد النشر، الصق رابط فيديو مباشر (https://...mp4) أو رابط يوتيوب. رفع الفيديو من الجهاز غير متاح لأن الملفات المحلية لا تصل إلى الخادم.
+                  </p>
                   <div className="flex gap-2">
                     <input
                       type="text"
@@ -600,7 +573,7 @@ export const LandingPagesAdminView: React.FC<LandingPagesAdminViewProps> = ({ on
                     {prodAdditionalVideoUrls.map((videoUrl, index) => (
                       <div key={index} className="flex gap-2">
                         <input
-                          type="url"
+                          type="text"
                           value={videoUrl}
                           onChange={(e) => {
                             const updated = [...prodAdditionalVideoUrls];
@@ -608,7 +581,8 @@ export const LandingPagesAdminView: React.FC<LandingPagesAdminViewProps> = ({ on
                             setProdAdditionalVideoUrls(updated);
                             if (e.target.value.trim()) setHomeMediaType('video');
                           }}
-                          placeholder={`رابط الفيديو الإضافي ${index + 1}`}
+                          placeholder={`رابط الفيديو الإضافي ${index + 1} (https://... أو /media/videos/...)`}
+                          dir="ltr"
                           className="flex-1 bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-gold-500 font-mono"
                         />
                         <button

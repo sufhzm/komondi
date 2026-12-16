@@ -66,9 +66,7 @@ export const Footer: React.FC<FooterProps> = ({ onViewChange, onSecretAdminClick
 
           <div className="min-w-0 text-right">
             <h5 className="font-bold text-white text-sm sm:text-base mb-2 sm:mb-4">تواصل معنا</h5>
-            <ul className="space-y-2 text-xs sm:text-sm text-slate-400">
-              <li>الهاتف: <a href="tel:+212688142233" className="hover:text-gold-400 font-mono" dir="ltr">+212 688 142 233</a></li>
-              <li>الواتساب: <a href="https://wa.me/212688142233" target="_blank" rel="noopener noreferrer" className="hover:text-gold-400 font-mono" dir="ltr">+212 688 142 233</a></li>
+            <ul className="space-y-2.5 text-xs sm:text-sm text-slate-400">
               <li>المغرب</li>
             </ul>
           </div>

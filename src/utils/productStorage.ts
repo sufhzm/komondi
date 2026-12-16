@@ -10,13 +10,7 @@ export async function fetchProductsFromFirestore(): Promise<Product[]> {
     const querySnapshot = await getDocs(collection(db, PRODUCTS_COLLECTION));
     const items: Product[] = [];
     querySnapshot.forEach((docSnap) => {
-      const prod = docSnap.data() as Product;
-      // Purge legacy default mock products permanently
-      if (prod.id !== 'oryx-cooking-bundle' && prod.id !== 'oryx-airfryer-paper') {
-        items.push(prod);
-      } else {
-        deleteDoc(doc(db, PRODUCTS_COLLECTION, prod.id));
-      }
+      items.push(docSnap.data() as Product);
     });
 
     MOCK_PRODUCTS.length = 0;

@@ -3,7 +3,7 @@ import { getCjProductDetails } from '../utils/cjService';
 import { CJ_CONFIG } from '../utils/cjConfig';
 import { saveCustomProduct } from '../utils/productStorage';
 import { Product } from '../types';
-import { Globe, Download, Search, AlertCircle, Sparkles, ShieldCheck, Link as LinkIcon, Upload } from 'lucide-react';
+import { Globe, Download, Search, AlertCircle, Sparkles, ShieldCheck, Link as LinkIcon } from 'lucide-react';
 
 interface AdminProductImporterProps {
   onProductImported: (product: Product) => void;
@@ -24,7 +24,6 @@ export const AdminProductImporter: React.FC<AdminProductImporterProps> = ({ onPr
   const [editablePrice, setEditablePrice] = useState('');
   const [editableDesc, setEditableDesc] = useState('');
   const [editableVideoUrl, setEditableVideoUrl] = useState('');
-  const [videoUploading, setVideoUploading] = useState(false);
 
   const handleFetch = async () => {
     if (!productId.trim()) return;
@@ -277,55 +276,23 @@ export const AdminProductImporter: React.FC<AdminProductImporterProps> = ({ onPr
                 />
               </div>
 
-              {/* Video URL & Upload Section */}
+              {/* Video URL Section */}
               <div className="bg-slate-900/40 p-3 rounded-xl border border-slate-800/60 space-y-2">
-                <label className="block text-[10px] font-bold text-gold-400">🎥 فيديو المنتج (اختياري - MP4 أو يوتيوب):</label>
-                <div className="flex flex-col sm:flex-row gap-2">
-                  <input
-                    type="text"
-                    value={editableVideoUrl}
-                    onChange={(e) => setEditableVideoUrl(e.target.value)}
-                    placeholder="رابط الفيديو (https://...) أو قم بالتحميل من جهازك بالزر ←"
-                    className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-300 focus:outline-none focus:border-gold-500 font-mono"
-                  />
-                  <div className="relative shrink-0">
-                    <input
-                      type="file"
-                      accept="video/*"
-                      id="cj-video-upload"
-                      className="hidden"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (file) {
-                          if (file.size > 15 * 1024 * 1024) {
-                            alert('حجم الفيديو كبير جداً! يفضل رفع فيديو أقل من 15 ميجابايت لضمان سرعة تحميل صفحة الهبوط.');
-                          }
-                          setVideoUploading(true);
-                          const reader = new FileReader();
-                          reader.onloadend = () => {
-                            setEditableVideoUrl(reader.result as string);
-                            setVideoUploading(false);
-                          };
-                          reader.onerror = () => {
-                            alert('فشل قراءة ملف الفيديو');
-                            setVideoUploading(false);
-                          };
-                          reader.readAsDataURL(file);
-                        }
-                      }}
-                    />
-                    <label
-                      htmlFor="cj-video-upload"
-                      className="px-4 py-2 bg-gold-500 hover:bg-gold-400 text-gold-950 font-bold rounded-xl text-xs flex items-center gap-1.5 cursor-pointer transition select-none"
-                    >
-                      <Upload className="w-3.5 h-3.5" />
-                      {videoUploading ? 'جاري التحويل...' : 'تحميل فيديو 📤'}
-                    </label>
-                  </div>
-                </div>
+                <label className="block text-[10px] font-bold text-gold-400">🎥 فيديو المنتج (اختياري - MP4 مباشر أو يوتيوب):</label>
+                <input
+                  type="text"
+                  value={editableVideoUrl}
+                  onChange={(e) => setEditableVideoUrl(e.target.value)}
+                  placeholder="https://... رابط فيديو مباشر أو يوتيوب"
+                  dir="ltr"
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-300 focus:outline-none focus:border-gold-500 font-mono"
+                />
+                <p className="text-[10px] text-slate-500 leading-relaxed">
+                  📌 لضمان ظهور الفيديو لكل الزوار بعد النشر، استعمل رابط فيديو مباشر (https://...mp4) أو رابط يوتيوب. رفع الفيديو من الجهاز غير متاح لأن الملفات المحلية لا تصل إلى الخادم.
+                </p>
                 {editableVideoUrl && (
                   <div className="text-[10px] text-gold-400 font-bold flex items-center gap-1">
-                    <span>✓ تم تجهيز الفيديو بنجاح!</span>
+                    <span>✓ تم تجهيز رابط الفيديو بنجاح!</span>
                     <button
                       type="button"
                       onClick={() => setEditableVideoUrl('')}

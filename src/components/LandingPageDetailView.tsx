@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { CheckCircle2, ShieldCheck, Truck, Phone, User, Building2, Play, Video, Star, CreditCard, ChevronLeft, ChevronRight, X, ZoomIn } from 'lucide-react';
 import { Product } from '../types';
 import { getProductReviews } from '../utils/productReviews';
@@ -8,6 +8,27 @@ import { getVideoBlobUrl } from '../utils/videoDb';
 import { isMoroccanPhone } from '../utils/phoneValidation';
 import { VideoPoster, VideoPosterImage } from './VideoPoster';
 import { getVideoPosterCandidates } from '../utils/videoPoster';
+
+// Tailwind's lg breakpoint (64rem). Only one layout is mounted at a time so
+// images are never loaded twice (the hidden copy used to double every request
+// and its load errors removed pictures from the visible layout too).
+const DESKTOP_QUERY = '(min-width: 64rem)';
+
+const useIsDesktopLayout = (): boolean => {
+  const [isDesktop, setIsDesktop] = useState(() =>
+    typeof window !== 'undefined' && window.matchMedia(DESKTOP_QUERY).matches
+  );
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia(DESKTOP_QUERY);
+    const handleChange = () => setIsDesktop(mediaQuery.matches);
+    handleChange();
+    mediaQuery.addEventListener('change', handleChange);
+    return () => mediaQuery.removeEventListener('change', handleChange);
+  }, []);
+
+  return isDesktop;
+};
 
 const rotateProducts = (products: Product[], seed: string): Product[] => {
   if (products.length < 2) return products;
@@ -124,6 +145,10 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
   const allVideoUrls = [...new Set([product.videoUrl, ...(product.videoUrls || [])].filter((url): url is string => Boolean(url)))];
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [failedImageUrls, setFailedImageUrls] = useState<string[]>([]);
+  // Bumped whenever a picture that failed to load should be requested again.
+  const [imageRetryTokens, setImageRetryTokens] = useState<Record<string, number>>({});
+  const imageRetryAttempts = useRef<Record<string, number>>({});
+  const isDesktopLayout = useIsDesktopLayout();
   const [activeVideoIndex, setActiveVideoIndex] = useState(0);
   const [isImageViewerOpen, setIsImageViewerOpen] = useState(false);
   const [showVideoActive, setShowVideoActive] = useState(() => shouldShowProductVideoAsMain(product));
@@ -160,6 +185,17 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
   };
 
   const handleImageError = (url: string, index: number) => {
+    // The remote image host is unreliable (it returns 404 or times out on the
+    // same URL), so retry twice before hiding the picture for good.
+    const attempts = imageRetryAttempts.current[url] || 0;
+    if (attempts < 2) {
+      imageRetryAttempts.current[url] = attempts + 1;
+      window.setTimeout(() => {
+        setImageRetryTokens(current => ({ ...current, [url]: (current[url] || 0) + 1 }));
+      }, 700 * (attempts + 1));
+      return;
+    }
+
     setFailedImageUrls(current => current.includes(url) ? current : [...current, url]);
     if (index !== activeImageIndex) return;
 
@@ -371,8 +407,8 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
               </h5>
             </div>
 
-            <div className="pt-1.5 mt-1 border-t border-slate-200 flex items-center justify-between gap-1">
-              <span className="text-sm sm:text-base font-black text-gold-700 whitespace-nowrap">
+            <div className="pt-1.5 mt-1 border-t border-slate-200 flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between">
+              <span className="text-sm sm:text-base font-black text-gold-700 whitespace-nowrap text-center sm:text-right">
                 {rel.price} د.م.
               </span>
               <button
@@ -381,7 +417,7 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
                   event.stopPropagation();
                   onRelatedProductSelect(rel.id);
                 }}
-                className="lux-cta min-h-9 px-2.5 rounded-md font-extrabold text-xs shrink-0"
+                className="lux-cta min-h-9 w-full sm:w-auto px-2.5 rounded-md font-extrabold text-xs shrink-0"
               >
                 شاهد المنتج
               </button>
@@ -412,7 +448,7 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
       </div>
 
       {/* 3. Main Container */}
-      <main className="max-w-[1440px] mx-auto flex-1 px-4 sm:px-6 pt-5 sm:pt-6 space-y-5">
+      <main className="w-full max-w-[1440px] mx-auto flex-1 px-4 sm:px-6 pt-5 sm:pt-6 space-y-5">
         {(() => {
           const badgeText = product.badge || '🔥 عرض خاص - توصيل مجاني';
           const headline = product.heroHeadline || product.title;
@@ -466,6 +502,7 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
                     className="group block w-full h-full cursor-zoom-in"
                   >
                     <img
+                      key={`${activeImage.url}:${imageRetryTokens[activeImage.url] || 0}`}
                       src={activeImage.url}
                       alt={product.title}
                       onError={() => handleImageError(activeImage.url, activeImage.index)}
@@ -496,7 +533,7 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
 
               {/* Thumbnails */}
               {(availableImages.length > 1 || allVideoUrls.length > 0) && (
-                <div className="flex items-center gap-2 overflow-x-auto py-1 justify-start lg:w-32 lg:shrink-0 lg:flex-col lg:overflow-x-hidden lg:overflow-y-auto lg:max-h-[460px] lg:rounded-lg lg:bg-slate-50 lg:p-1.5">
+                <div className="thumb-strip flex items-center gap-2 overflow-x-auto py-1 pb-2 snap-x justify-start lg:w-32 lg:shrink-0 lg:flex-col lg:overflow-x-hidden lg:overflow-y-auto lg:max-h-[460px] lg:rounded-lg lg:bg-slate-50 lg:p-1.5 lg:pb-1.5">
                   {allVideoUrls.map((videoUrl, index) => (
                     <button
                       type="button"
@@ -545,6 +582,7 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
                       }`}
                     >
                       <img
+                        key={`${url}:${imageRetryTokens[url] || 0}`}
                         src={url}
                         alt={`Thumbnail ${index + 1}`}
                         onError={() => handleImageError(url, index)}
@@ -580,6 +618,7 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
                 <div className="relative flex min-h-0 flex-1 items-center justify-center">
                   {activeImage && (
                     <img
+                      key={`viewer:${activeImage.url}:${imageRetryTokens[activeImage.url] || 0}`}
                       src={activeImage.url}
                       alt={`${product.title} - الصورة ${activeImage.index + 1}`}
                       onError={() => handleImageError(activeImage.url, activeImage.index)}
@@ -616,16 +655,16 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
 
           const titleSection = (
             <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs space-y-2.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs sm:text-sm font-extrabold px-3 py-1 rounded-md bg-gold-100 text-gold-900 border border-gold-200">
+              <div className="flex flex-nowrap items-center gap-1.5 sm:gap-2">
+                <span className="min-w-0 truncate text-[10px] sm:text-sm font-extrabold px-2 sm:px-3 py-0.5 sm:py-1 rounded-md bg-gold-100 text-gold-900 border border-gold-200">
                   {badgeText}
                 </span>
-                <span className="text-xs sm:text-sm font-bold text-gold-700 bg-gold-50 px-3 py-1 rounded-md border border-gold-200">
+                <span className="shrink-0 whitespace-nowrap text-[10px] sm:text-sm font-bold text-gold-700 bg-gold-50 px-2 sm:px-3 py-0.5 sm:py-1 rounded-md border border-gold-200">
                   ✓ متوفر في المغرب 🇲🇦
                 </span>
               </div>
 
-              <h1 className="text-xl sm:text-2xl font-black text-slate-950 leading-tight">
+              <h1 className="text-lg sm:text-2xl font-black text-slate-950 leading-tight">
                 {headline}
               </h1>
 
@@ -641,10 +680,10 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
 
           const descriptionSection = (
             <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs space-y-3">
-              <h3 className="font-black text-lg sm:text-xl text-slate-950 border-b border-slate-100 pb-2">
+              <h3 className="font-black text-base sm:text-xl text-slate-950 border-b border-slate-100 pb-2">
                 📝 <span>تفاصيل ومميزات المنتج:</span>
               </h3>
-              <p className="text-base text-slate-700 leading-relaxed font-normal whitespace-pre-line">
+              <p className="text-sm sm:text-base text-slate-700 leading-relaxed font-normal whitespace-pre-line">
                 {subtext}
               </p>
             </div>
@@ -663,10 +702,10 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
               {product.bundles && product.bundles.length > 0 ? (
                 <div className="bg-white p-3 rounded-xl border border-gold-300 shadow-xs space-y-2.5">
                   <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                    <label className="text-sm sm:text-base font-black text-slate-950 flex items-center gap-1.5">
+                    <label className="text-xs sm:text-base font-black text-slate-950 flex items-center gap-1.5">
                       🔥 <span>اختر العرض الخاص بك ووفر أكثر:</span>
                     </label>
-                    <span className="text-xs font-bold text-gold-700 bg-gold-50 px-2 py-0.5 rounded-md border border-gold-200">
+                    <span className="text-[10px] sm:text-xs font-bold text-gold-700 bg-gold-50 px-2 py-0.5 rounded-md border border-gold-200">
                       توصيل مجاني 100%
                     </span>
                   </div>
@@ -697,10 +736,10 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
                               {isSelected && <div className="w-2 h-2 rounded-full bg-white" />}
                             </div>
                             <div className="flex min-w-0 flex-wrap items-center gap-x-1.5">
-                              <span className="font-black text-sm text-slate-950 leading-tight">{bundle.label}</span>
-                              <span className="text-xs text-slate-700 font-bold inline-flex flex-wrap items-center gap-x-1">
+                              <span className="font-black text-xs sm:text-sm text-slate-950 leading-tight">{bundle.label}</span>
+                              <span className="text-[11px] sm:text-xs text-slate-700 font-bold inline-flex flex-wrap items-center gap-x-1">
                                 {bundle.quantity === 1 && product.oldPrice && (
-                                  <span className="text-sm sm:text-base font-extrabold text-slate-700 line-through decoration-gold-600 decoration-2">
+                                  <span className="text-xs sm:text-base font-extrabold text-slate-700 line-through decoration-gold-600 decoration-2">
                                     {product.oldPrice} د.م.
                                   </span>
                                 )}
@@ -710,16 +749,16 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
                           </div>
 
                           <div dir="ltr" className="flex shrink-0 flex-col items-start gap-0.5 sm:gap-1 text-left">
-                            <span className="inline-flex flex-row-reverse items-baseline gap-1 whitespace-nowrap text-lg font-black leading-none text-gold-700 sm:text-xl">
+                            <span className="inline-flex flex-row-reverse items-baseline gap-1 whitespace-nowrap text-base font-black leading-none text-gold-700 sm:text-xl">
                               <span>{bundle.totalPrice}</span>
                               <span>د.م.</span>
                             </span>
                             {discount > 0 ? (
-                              <span className="text-[11px] sm:text-xs font-bold text-gold-800 bg-gold-50 border border-gold-200 px-1.5 sm:px-2 py-0.5 rounded-md whitespace-nowrap">
+                              <span className="text-[10px] sm:text-xs font-bold text-gold-800 bg-gold-50 border border-gold-200 px-1.5 sm:px-2 py-0.5 rounded-md whitespace-nowrap">
                                 وفرت {discount} د.م.!
                               </span>
                             ) : (
-                              <span className="text-[11px] sm:text-xs font-bold text-slate-700 bg-slate-100 border border-slate-200 px-1.5 sm:px-2 py-0.5 rounded-md whitespace-nowrap">
+                              <span className="text-[10px] sm:text-xs font-bold text-slate-700 bg-slate-100 border border-slate-200 px-1.5 sm:px-2 py-0.5 rounded-md whitespace-nowrap">
                                 أفضل سعر ومضمون
                               </span>
                             )}
@@ -732,17 +771,17 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
               ) : (
                 <div className="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-xs space-y-2">
                   <div className="flex items-center justify-between">
-                    <label className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                    <label className="text-xs sm:text-sm font-bold text-slate-900 flex items-center gap-1.5">
                       🛍️ <span>حدد كمية الطلب (عدد القطع):</span>
                     </label>
-                    <span className="text-xs font-bold text-gold-700 bg-gold-50 px-2 py-0.5 rounded-md border border-gold-200">
+                    <span className="text-[10px] sm:text-xs font-bold text-gold-700 bg-gold-50 px-2 py-0.5 rounded-md border border-gold-200">
                       توصيل مجاني 100%
                     </span>
                   </div>
 
                   <div className="flex items-center justify-between gap-2.5 bg-slate-50 p-2.5 rounded-xl border-2 border-slate-200">
                     <div className="flex items-center gap-1.5 shrink-0">
-                      <div className="flex items-center bg-white rounded-xl border-2 border-slate-300 overflow-hidden shadow-2xs w-32">
+                      <div className="flex items-center bg-white rounded-xl border-2 border-slate-300 overflow-hidden shadow-2xs w-28 sm:w-32">
                         <button
                           type="button"
                           onClick={() => setQuantity(Math.max(1, quantity - 1))}
@@ -776,8 +815,8 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
                     </div>
 
                     <div className="flex-1 bg-gold-50/90 border-2 border-gold-300/80 px-3 py-1.5 rounded-xl flex flex-col items-center justify-center text-center shadow-2xs">
-                      <span className="text-xs text-gold-800 font-bold block">المجموع الإجمالي:</span>
-                      <div className="text-2xl font-black text-gold-700 leading-none tracking-tight flex items-baseline justify-center gap-1 mt-0.5">
+                      <span className="text-[10px] sm:text-xs text-gold-800 font-bold block">المجموع الإجمالي:</span>
+                      <div className="text-xl sm:text-2xl font-black text-gold-700 leading-none tracking-tight flex items-baseline justify-center gap-1 mt-0.5">
                         <span>{totalPrice}</span>
                         <span className="text-sm font-black text-gold-600">د.م.</span>
                       </div>
@@ -789,8 +828,8 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
               {/* Direct COD Order Form */}
               <div id="order-form-container" className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden w-full">
                 <div className="lux-panel border-b-2 text-center py-3 px-4 space-y-1">
-                  <h2 className="text-base sm:text-lg font-black text-gold-950">استمارة الطلب السريع (الدفع عند الاستلام)</h2>
-                  <p className="text-sm text-gold-800 font-bold leading-relaxed">أدخل معلوماتك أدناه وسنتصل بك لتأكيد طلبك وتوصيله إلى عنوانك في المغرب</p>
+                  <h2 className="text-sm sm:text-lg font-black text-gold-950">استمارة الطلب السريع (الدفع عند الاستلام)</h2>
+                  <p className="text-xs sm:text-sm text-gold-800 font-bold leading-relaxed">أدخل معلوماتك أدناه وسنتصل بك لتأكيد طلبك وتوصيله إلى عنوانك في المغرب</p>
                 </div>
 
                 <div className="p-3.5 sm:p-4">
@@ -816,7 +855,7 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
                   ) : (
                     <form onSubmit={handleSubmit} className="space-y-3">
                       <div className="min-w-0">
-                        <label className="block text-sm font-semibold text-slate-900 mb-1">الاسم الكامل <span className="text-gold-600">*</span></label>
+                        <label className="block text-xs sm:text-sm font-semibold text-slate-900 mb-1">الاسم الكامل <span className="text-gold-600">*</span></label>
                         <div className="relative">
                           <User className="absolute right-3 top-3 w-4 h-4 text-slate-500 z-10" />
                           <input
@@ -832,7 +871,7 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
 
                       <div className="min-w-0">
                         <div className="flex items-center justify-between mb-1">
-                          <label className="block text-sm font-semibold text-slate-900">رقم الهاتف <span className="text-gold-600">*</span></label>
+                          <label className="block text-xs sm:text-sm font-semibold text-slate-900">رقم الهاتف <span className="text-gold-600">*</span></label>
                         </div>
                         <div className="relative">
                           <Phone className="absolute right-3 top-3 w-4 h-4 text-slate-500 z-10" />
@@ -850,7 +889,7 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
                       </div>
 
                       <div className="min-w-0">
-                        <label className="block text-sm font-semibold text-slate-900 mb-1">المدينة والعنوان الكامل في المغرب <span className="text-gold-600">*</span></label>
+                        <label className="block text-xs sm:text-sm font-semibold text-slate-900 mb-1">المدينة والعنوان الكامل في المغرب <span className="text-gold-600">*</span></label>
                         <div className="relative">
                           <Building2 className="absolute right-3 top-3 w-4 h-4 text-slate-500 z-10" />
                           <input
@@ -865,13 +904,13 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
                       </div>
 
                       <div className="p-2.5 bg-slate-50 border-2 border-slate-200 rounded-xl space-y-1">
-                        <div className="flex items-center justify-between text-slate-700 font-extrabold text-sm">
+                        <div className="flex items-center justify-between text-slate-700 font-extrabold text-xs sm:text-sm">
                           <span>التوصيل والشحن:</span>
                           <span className="text-gold-700 font-black">مجاني 100%</span>
                         </div>
                         <div className="flex items-center justify-between font-black pt-1.5 border-t border-slate-200">
-                          <span className="text-slate-950 text-sm sm:text-base">المجموع الإجمالي المطلوب:</span>
-                          <span className="text-base sm:text-lg font-black text-gold-700">{totalPrice} د.م.</span>
+                          <span className="text-slate-950 text-xs sm:text-base">المجموع الإجمالي المطلوب:</span>
+                          <span className="text-sm sm:text-lg font-black text-gold-700">{totalPrice} د.م.</span>
                         </div>
                       </div>
 
@@ -887,33 +926,33 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
               </div>
 
               {/* Store Guarantees Highlights */}
-              <div className="bg-white border border-slate-200 rounded-xl p-3 sm:p-4 shadow-xs lg:hidden">
+              <div className="bg-white border border-slate-200 rounded-xl p-2.5 sm:p-4 shadow-xs lg:hidden">
                 <div className="grid grid-cols-3 gap-1.5 sm:gap-2.5">
-                  <div className="flex flex-col sm:flex-row items-center gap-1.5 sm:gap-3 p-2.5 sm:p-3 bg-gold-50/70 rounded-lg border border-gold-100">
-                    <span className="h-9 w-9 sm:h-11 sm:w-11 rounded-lg bg-gold-100 text-gold-700 flex items-center justify-center shrink-0">
-                      <Truck className="h-5 w-5 sm:h-6 sm:w-6" strokeWidth={1.8} />
+                  <div className="flex flex-col sm:flex-row items-center gap-1 sm:gap-3 p-2 sm:p-3 bg-gold-50/70 rounded-lg border border-gold-100">
+                    <span className="h-8 w-8 sm:h-11 sm:w-11 rounded-lg bg-gold-100 text-gold-700 flex items-center justify-center shrink-0">
+                      <Truck className="h-4 w-4 sm:h-6 sm:w-6" strokeWidth={1.8} />
                     </span>
                     <span className="min-w-0 text-center sm:text-right">
-                      <span className="block text-xs sm:text-sm font-black text-slate-900">توصيل سريع ومجاني</span>
-                      <span className="block mt-0.5 text-xs font-medium text-slate-600">لمختلف مدن المغرب</span>
+                      <span className="block text-[11px] sm:text-sm font-black text-slate-900">توصيل سريع ومجاني</span>
+                      <span className="block mt-0.5 text-[10px] sm:text-xs font-medium text-slate-600">لمختلف مدن المغرب</span>
                     </span>
                   </div>
-                  <div className="flex flex-col sm:flex-row items-center gap-1.5 sm:gap-3 p-2.5 sm:p-3 bg-gold-50/70 rounded-lg border border-gold-100">
-                    <span className="h-9 w-9 sm:h-11 sm:w-11 rounded-lg bg-gold-100 text-gold-700 flex items-center justify-center shrink-0">
-                      <CreditCard className="h-5 w-5 sm:h-6 sm:w-6" strokeWidth={1.8} />
+                  <div className="flex flex-col sm:flex-row items-center gap-1 sm:gap-3 p-2 sm:p-3 bg-gold-50/70 rounded-lg border border-gold-100">
+                    <span className="h-8 w-8 sm:h-11 sm:w-11 rounded-lg bg-gold-100 text-gold-700 flex items-center justify-center shrink-0">
+                      <CreditCard className="h-4 w-4 sm:h-6 sm:w-6" strokeWidth={1.8} />
                     </span>
                     <span className="min-w-0 text-center sm:text-right">
-                      <span className="block text-xs sm:text-sm font-bold text-slate-900">الدفع بعد المعاينة</span>
-                      <span className="block mt-0.5 text-xs font-medium text-slate-600">افحص طلبك قبل الدفع</span>
+                      <span className="block text-[11px] sm:text-sm font-bold text-slate-900">الدفع بعد المعاينة</span>
+                      <span className="block mt-0.5 text-[10px] sm:text-xs font-medium text-slate-600">افحص طلبك قبل الدفع</span>
                     </span>
                   </div>
-                  <div className="flex flex-col sm:flex-row items-center gap-1.5 sm:gap-3 p-2.5 sm:p-3 bg-slate-50 rounded-lg border border-slate-200">
-                    <span className="h-9 w-9 sm:h-11 sm:w-11 rounded-lg bg-slate-200 text-slate-700 flex items-center justify-center shrink-0">
-                      <ShieldCheck className="h-5 w-5 sm:h-6 sm:w-6" strokeWidth={1.8} />
+                  <div className="flex flex-col sm:flex-row items-center gap-1 sm:gap-3 p-2 sm:p-3 bg-slate-50 rounded-lg border border-slate-200">
+                    <span className="h-8 w-8 sm:h-11 sm:w-11 rounded-lg bg-slate-200 text-slate-700 flex items-center justify-center shrink-0">
+                      <ShieldCheck className="h-4 w-4 sm:h-6 sm:w-6" strokeWidth={1.8} />
                     </span>
                     <span className="min-w-0 text-center sm:text-right">
-                      <span className="block text-xs sm:text-sm font-bold text-slate-900">متجر موثوق</span>
-                      <span className="block mt-0.5 text-xs font-medium text-slate-600">دعم ومتابعة لطلبك</span>
+                      <span className="block text-[11px] sm:text-sm font-bold text-slate-900">متجر موثوق</span>
+                      <span className="block mt-0.5 text-[10px] sm:text-xs font-medium text-slate-600">دعم ومتابعة لطلبك</span>
                     </span>
                   </div>
                 </div>
@@ -925,29 +964,31 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
           return (
             <>
               {imageViewer}
-              {/* ================= MOBILE LAYOUT (lg:hidden) ================= */}
-              {/* Order requested: Title -> Images -> Form -> Description (Urgency bar removed on mobile) */}
-              <div className="lg:hidden space-y-4">
-                {titleSection}
-                {gallerySection}
-                {orderFormSection}
-                {descriptionSection}
-                {relatedProductsSection}
-              </div>
-
-              {/* ================= DESKTOP LAYOUT (hidden lg:grid) ================= */}
-              <div className="hidden lg:grid grid-cols-12 gap-4 items-start">
-                <div className="col-span-7 space-y-3">
+              {!isDesktopLayout ? (
+                /* ================= MOBILE LAYOUT ================= */
+                /* Order requested: Title -> Images -> Form -> Description (Urgency bar removed on mobile) */
+                <div className="space-y-4">
                   {titleSection}
                   {gallerySection}
-                  {urgencyBar}
+                  {orderFormSection}
                   {descriptionSection}
                   {relatedProductsSection}
                 </div>
-                <div className="col-span-5 space-y-3">
-                  {orderFormSection}
+              ) : (
+                /* ================= DESKTOP LAYOUT ================= */
+                <div className="grid grid-cols-12 gap-4 items-start">
+                  <div className="col-span-7 space-y-3">
+                    {titleSection}
+                    {gallerySection}
+                    {urgencyBar}
+                    {descriptionSection}
+                    {relatedProductsSection}
+                  </div>
+                  <div className="col-span-5 space-y-3">
+                    {orderFormSection}
+                  </div>
                 </div>
-              </div>
+              )}
             </>
           );
         })()}

@@ -131,7 +131,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({
             <div className="space-y-2">
               <h4 className="text-2xl font-black text-slate-900">تم تسجيل طلبك بنجاح!</h4>
               <p className="text-sm text-slate-600">
-                شكراً لثقتك بمتجر أوريكس. {isCartCheckout ? 'أرقام طلباتك هي:' : 'رقم الطلب الخاص بك هو:'} <span className="font-bold text-gold-700">{createdOrderCode}</span>
+                شكراً لثقتك بمتجر كوموندي. {isCartCheckout ? 'أرقام طلباتك هي:' : 'رقم الطلب الخاص بك هو:'} <span className="font-bold text-gold-700">{createdOrderCode}</span>
               </p>
               <p className="text-xs text-slate-500">
                 سيتصل بك فريق خدمة العملاء قريباً لتأكيد موعد التوصيل إلى عنوانك في المغرب.

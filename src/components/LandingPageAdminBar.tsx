@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { Plus, Package, Sparkles, X, CheckCircle, Trash2, ShieldAlert, RefreshCcw, Image as ImageIcon, Edit3, Download, Upload, GripVertical, ArrowUp, ArrowDown, Save, Bot } from 'lucide-react';
 import { Product, ViewMode } from '../types';
 import { getSavedProducts, deleteProduct, deleteProducts, resetProducts, saveCustomProduct, updateProduct, exportProductsJson, importProductsJson, saveProductToFirestore, deleteProductAsync, deleteProductsAsync } from '../utils/productStorage';
-import { storeVideoBlob } from '../utils/videoDb';
 
 type ProductCopyField = 'title' | 'badge' | 'headline' | 'description';
 type CopyProvider = 'gemini' | 'openrouter';
@@ -68,7 +67,6 @@ export const LandingPageAdminBar: React.FC<LandingPageAdminBarProps> = ({ onNavi
   const [prodVideoUrl, setProdVideoUrl] = useState('');
   const [prodVideoUrls, setProdVideoUrls] = useState<string[]>([]);
   const [homeMediaType, setHomeMediaType] = useState<'image' | 'video'>('image');
-  const [manualVideoUploading, setManualVideoUploading] = useState(false);
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
   const [isJsonImportOpen, setIsJsonImportOpen] = useState(false);
   const [productJson, setProductJson] = useState('');
@@ -853,11 +851,12 @@ export const LandingPageAdminBar: React.FC<LandingPageAdminBarProps> = ({ onNavi
               <div>
                 <label className="block text-xs font-medium text-slate-300 mb-1">رابط الصورة الرئيسية (Main Image URL) *</label>
                 <input
-                  type="url"
+                  type="text"
                   required
                   value={prodImage}
                   onChange={(e) => setProdImage(e.target.value)}
-                  placeholder="https://images.unsplash.com/..."
+                  placeholder="https://... أو /media/products/..."
+                  dir="ltr"
                   className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-slate-100 focus:border-gold-500 focus:outline-none"
                 />
               </div>
@@ -890,36 +889,6 @@ export const LandingPageAdminBar: React.FC<LandingPageAdminBarProps> = ({ onNavi
                     >
                       <Plus className="w-3.5 h-3.5" /> إضافة صورة (+)
                     </button>
-                    
-                    <input
-                      type="file"
-                      accept="video/*"
-                      id="manual-video-upload-bar"
-                      className="hidden"
-                      onChange={async (e) => {
-                        const file = e.target.files?.[0];
-                        if (file) {
-                          setManualVideoUploading(true);
-                          try {
-                            const videoId = `video-${Date.now()}`;
-                            const dbUrl = await storeVideoBlob(videoId, file);
-                            setProdVideoUrl(dbUrl);
-                            setHomeMediaType('video');
-                          } catch (err) {
-                            alert('حدث خطأ أثناء حفظ الفيديو في الذاكرة المخصصة للمتصفح');
-                          } finally {
-                            setManualVideoUploading(false);
-                          }
-                        }
-                      }}
-                    />
-                    <label
-                      htmlFor="manual-video-upload-bar"
-                      className="px-2.5 py-1.5 bg-gold-500 hover:bg-gold-400 text-gold-950 font-bold rounded-lg text-xs flex items-center gap-1 cursor-pointer transition select-none shadow"
-                    >
-                      <Upload className="w-3.5 h-3.5" />
-                      {manualVideoUploading ? 'جاري التحويل...' : 'تحميل فيديو 📤'}
-                    </label>
                   </div>
                 </div>
 
@@ -984,10 +953,11 @@ export const LandingPageAdminBar: React.FC<LandingPageAdminBarProps> = ({ onNavi
                           </div>
 
                           <input
-                            type="url"
+                            type="text"
                             value={imgUrl}
                             onChange={(e) => handleUpdateSecondaryImage(idx, e.target.value)}
-                            placeholder={`رابط الصورة الفرعية ${idx + 1} (https://...)`}
+                            placeholder={`رابط الصورة الفرعية ${idx + 1} (https://... أو /media/...)`}
+                            dir="ltr"
                             className="flex-1 bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-white focus:border-gold-500 focus:outline-none font-mono"
                           />
                           {secondaryImages.length > 1 && (
@@ -1006,7 +976,10 @@ export const LandingPageAdminBar: React.FC<LandingPageAdminBarProps> = ({ onNavi
 
                   {/* Video Link Input & Status */}
                   <div className="space-y-2 border-t md:border-t-0 md:border-r border-slate-800/80 pt-3 md:pt-0 md:pr-4">
-                    <span className="block text-[11px] font-bold text-slate-400">رابط الفيديو الترويجي (MP4 أو يوتيوب):</span>
+                    <span className="block text-[11px] font-bold text-slate-400">رابط الفيديو الترويجي (MP4 مباشر أو يوتيوب):</span>
+                    <p className="text-[10px] text-slate-500 leading-relaxed">
+                      📌 لضمان ظهور الفيديو لكل الزوار بعد النشر، الصق رابط فيديو مباشر (https://...mp4) أو رابط يوتيوب. رفع الفيديو من الجهاز غير متاح لأن الملفات المحلية لا تصل إلى الخادم.
+                    </p>
                     <div className="flex gap-2">
                       <input
                         type="text"
@@ -1033,7 +1006,7 @@ export const LandingPageAdminBar: React.FC<LandingPageAdminBarProps> = ({ onNavi
                       {prodVideoUrls.map((videoUrl, index) => (
                         <div key={index} className="flex gap-2">
                           <input
-                            type="url"
+                            type="text"
                             value={videoUrl}
                             onChange={(e) => {
                               const updated = [...prodVideoUrls];
@@ -1041,7 +1014,8 @@ export const LandingPageAdminBar: React.FC<LandingPageAdminBarProps> = ({ onNavi
                               setProdVideoUrls(updated);
                               if (e.target.value.trim()) setHomeMediaType('video');
                             }}
-                            placeholder={`رابط الفيديو الإضافي ${index + 1}`}
+                            placeholder={`رابط الفيديو الإضافي ${index + 1} (https://... أو /media/videos/...)`}
+                            dir="ltr"
                             className="flex-1 bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-gold-500 font-mono"
                           />
                           <button

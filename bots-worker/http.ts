@@ -120,3 +120,42 @@ export async function getJson(
     label,
   });
 }
+
+/** POST a multipart/form-data body (used to upload media files). */
+export async function postMultipart(
+  url: string,
+  form: FormData,
+  headers: Record<string, string> = {},
+  timeoutMs = 60000,
+  label = 'POST multipart'
+): Promise<HttpResponse> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers,
+      body: form,
+      signal: controller.signal,
+    });
+    const text = await response.text();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    let data: any = null;
+    if (text) {
+      try {
+        data = JSON.parse(text);
+      } catch {
+        data = text;
+      }
+    }
+    if (!response.ok) {
+      throw new HttpError(response.status, text.slice(0, 500), `${label} — HTTP ${response.status}: ${text.slice(0, 500)}`);
+    }
+    return { status: response.status, data, text };
+  } catch (error) {
+    if (error instanceof HttpError) throw error;
+    throw new Error(`${label} — فشل الاتصال: ${errorMessage(error)}`);
+  } finally {
+    clearTimeout(timer);
+  }
+}

@@ -59,6 +59,38 @@
 	animation: announcement-marquee 24s linear infinite;
 }
 
+/* Media thumbnails: one scrollable row on phones with a visible thin
+   scrollbar hinting at the hidden pictures. */
+.thumb-strip {
+	scrollbar-width: thin;
+	scrollbar-color: #c99b2e #eef2f7;
+	scroll-snap-type: x proximity;
+	-webkit-overflow-scrolling: touch;
+}
+
+.thumb-strip > * {
+	scroll-snap-align: start;
+}
+
+.thumb-strip::-webkit-scrollbar {
+	height: 6px;
+	width: 6px;
+}
+
+.thumb-strip::-webkit-scrollbar-track {
+	background: #eef2f7;
+	border-radius: 9999px;
+}
+
+.thumb-strip::-webkit-scrollbar-thumb {
+	background: #c99b2e;
+	border-radius: 9999px;
+}
+
+.thumb-strip::-webkit-scrollbar-thumb:hover {
+	background: #a87d1f;
+}
+
 @media (min-width: 1200px) {
 	.storefront-product-grid {
 		grid-template-columns: repeat(5, minmax(0, 1fr));

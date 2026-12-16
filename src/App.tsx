@@ -10,12 +10,12 @@ import { LandingPagesAdminView } from './components/LandingPagesAdminView';
 import { BotsAdminView } from './components/BotsAdminView';
 import { LandingPageAdminBar } from './components/LandingPageAdminBar';
 import { GoogleSheetsConfigModal } from './components/GoogleSheetsConfigModal';
+import { WhatsAppButton } from './components/WhatsAppButton';
 import { Product, ViewMode } from './types';
 import { getSavedOrders } from './utils/orderStorage';
 import { getSavedProducts, fetchProductsFromFirestore } from './utils/productStorage';
 
 const ADMIN_MODE_KEY = 'komondi_admin_mode';
-const LEGACY_ADMIN_MODE_KEY = 'oryx_admin_mode';
 
 export default function App() {
   const [currentView, setCurrentView] = useState<ViewMode>('home');
@@ -27,7 +27,7 @@ export default function App() {
   const [ordersCount, setOrdersCount] = useState(0);
 
   const [isAdminMode, setIsAdminMode] = useState<boolean>(() => {
-    const savedMode = localStorage.getItem(ADMIN_MODE_KEY) ?? localStorage.getItem(LEGACY_ADMIN_MODE_KEY);
+    const savedMode = localStorage.getItem(ADMIN_MODE_KEY);
     return savedMode === 'true';
   });
 
@@ -47,7 +47,7 @@ export default function App() {
 
     const handlePopState = (event: PopStateEvent) => {
       const state = event.state;
-      if (!(state?.komondiStore || state?.oryxStore) || !state.view) return;
+      if (!state?.komondiStore || !state.view) return;
 
       setCurrentView(state.view as ViewMode);
       setSelectedProductId(state.productId ?? null);
@@ -97,7 +97,7 @@ export default function App() {
       nextUrl.searchParams.delete('product');
     }
 
-    if (!(currentState?.komondiStore || currentState?.oryxStore) || currentState.view !== view || currentState.productId !== productId || window.location.href !== nextUrl.href) {
+    if (!currentState?.komondiStore || currentState.view !== view || currentState.productId !== productId || window.location.href !== nextUrl.href) {
       window.history.pushState(
         { komondiStore: true, view, productId },
         '',
@@ -111,7 +111,7 @@ export default function App() {
   };
 
   const handleBack = () => {
-    if (window.history.state?.komondiStore || window.history.state?.oryxStore) {
+    if (window.history.state?.komondiStore) {
       window.history.back();
       return;
     }
@@ -217,6 +217,9 @@ export default function App() {
         isOpen={isSheetsConfigOpen}
         onClose={() => setIsSheetsConfigOpen(false)}
       />
+
+      {/* Floating WhatsApp quick contact */}
+      <WhatsAppButton />
 
     </div>
   );

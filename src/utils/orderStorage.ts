@@ -2,15 +2,12 @@ import { Order, Product } from '../types';
 
 const STORAGE_KEY = 'komondi_orders_v1';
 const WEBHOOK_KEY = 'komondi_sheets_webhook_v1';
-const LEGACY_STORAGE_KEY = 'oryx_orders_v1';
 const PREVIOUS_DEFAULT_WEBHOOK_URL = 'https://script.google.com/macros/s/AKfycbxOApBFluDinG5d-QgdM-6raMqcHT5o8rWzD-Rnep6b8P-irli9-OlcVEpokRLMuO7q4Q/exec';
 const DEFAULT_WEBHOOK_URL = 'https://script.google.com/macros/s/AKfycbyERYuaD4X_a5hOqZHZUv0quGeVjSdmgzECKgFoPS8EijVdlbO6C9nMDrI3Ga_bM8HaXA/exec';
 
 export function getSavedOrders(): Order[] {
   try {
-    const storedData = localStorage.getItem(STORAGE_KEY);
-    const legacyData = storedData ? null : localStorage.getItem(LEGACY_STORAGE_KEY);
-    const data = storedData || legacyData;
+    const data = localStorage.getItem(STORAGE_KEY);
     if (!data) return [];
 
     const parsed: unknown = JSON.parse(data);
@@ -23,10 +20,7 @@ export function getSavedOrders(): Order[] {
       order.phone === '0501234567'
     ));
 
-    if (legacyData) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(realOrders));
-      localStorage.removeItem(LEGACY_STORAGE_KEY);
-    } else if (realOrders.length !== orders.length) {
+    if (realOrders.length !== orders.length) {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(realOrders));
     }
     return realOrders;

@@ -82,6 +82,68 @@ app.get('/', (_req, res) => {
   res.send('<p>TikTok OAuth callback server is running. Waiting for /callback.</p>');
 });
 
+// X (Twitter) OAuth 2.0 callback with PKCE. The code_verifier is written by
+// bots-worker/xAuthUrl.ts into x-pkce.json; the token is stored in x-token.json.
+app.get('/x/callback', async (req, res) => {
+  const code = String(req.query.code || '');
+  const error = String(req.query.error || '');
+  if (error) return res.status(400).send(`<h1>X OAuth error</h1><p>${error}</p>`);
+  if (!code) return res.status(400).send('<h1>X OAuth</h1><p>Missing code.</p>');
+
+  const clientId = (process.env.X_CLIENT_ID || '').trim();
+  const clientSecret = (process.env.X_CLIENT_SECRET || '').trim();
+  const redirectUri = (process.env.X_REDIRECT_URI || '').trim();
+  const pkcePath = path.join(HERE, 'x-pkce.json');
+  let verifier = '';
+  try {
+    verifier = String(JSON.parse(fs.readFileSync(pkcePath, 'utf-8')).code_verifier || '');
+  } catch {
+    verifier = '';
+  }
+  if (!clientId || !clientSecret || !redirectUri || !verifier) {
+    return res
+      .status(500)
+      .send('<h1>X OAuth</h1><p>Missing X_CLIENT_ID / X_CLIENT_SECRET / X_REDIRECT_URI or x-pkce.json.</p>');
+  }
+
+  try {
+    const basic = Buffer.from(`${clientId}:${clientSecret}`).toString('base64');
+    const body = new URLSearchParams({
+      code,
+      grant_type: 'authorization_code',
+      redirect_uri: redirectUri,
+      code_verifier: verifier,
+    });
+    const response = await fetch('https://api.x.com/2/oauth2/token', {
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${basic}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body,
+    });
+    const data = (await response.json()) as Record<string, unknown>;
+    if (data.access_token) {
+      fs.writeFileSync(
+        path.join(HERE, 'x-token.json'),
+        JSON.stringify({ ...data, savedAt: new Date().toISOString() }, null, 2)
+      );
+    }
+    const ok = Boolean(data.access_token);
+    res
+      .status(ok ? 200 : 502)
+      .send(
+        `<h1>X OAuth ${ok ? 'OK' : 'failed'}</h1><pre>${JSON.stringify(
+          { ...data, access_token: data.access_token ? 'saved' : undefined, refresh_token: data.refresh_token ? 'saved' : undefined },
+          null,
+          2
+        )}</pre>`
+      );
+  } catch (err: any) {
+    res.status(500).send(`<h1>X OAuth failed</h1><p>${err?.message || err}</p>`);
+  }
+});
+
 // Serves domain/site verification files (e.g. tiktokXXXX.txt) for the
 // public tunnel URL, so developers.tiktok.com can verify the HTTPS origin.
 app.get('/:file', (req, res, next) => {

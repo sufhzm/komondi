@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { PhoneCall, MapPin, Send, CheckCircle2, MessageSquare } from 'lucide-react';
+import { WHATSAPP_DISPLAY, whatsappLink } from '../utils/whatsapp';
 
 export const ContactView: React.FC = () => {
   const [sent, setSent] = useState(false);
@@ -8,8 +9,7 @@ export const ContactView: React.FC = () => {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     
-    const message = encodeURIComponent(`رسالة جديدة إلى Komondi\nالاسم الكامل: ${formData.name}\nرقم الهاتف: ${formData.phone}\n\nالرسالة:\n${formData.message}`);
-    window.open(`https://wa.me/212688142233?text=${message}`, '_blank', 'noopener,noreferrer');
+    window.open(whatsappLink(`رسالة جديدة إلى Komondi\nالاسم الكامل: ${formData.name}\nرقم الهاتف: ${formData.phone}\n\nالرسالة:\n${formData.message}`), '_blank', 'noopener,noreferrer');
 
     setSent(true);
   };
@@ -33,7 +33,7 @@ export const ContactView: React.FC = () => {
         {/* Contact Info Cards */}
         <div className="space-y-6 lg:space-y-4">
           <a
-            href="https://wa.me/212688142233"
+            href={whatsappLink()}
             target="_blank"
             rel="noopener noreferrer"
             className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm flex items-start gap-4 hover:border-gold-400 transition-all group lg:p-4 lg:rounded-2xl"
@@ -43,7 +43,7 @@ export const ContactView: React.FC = () => {
             </div>
             <div>
               <h3 className="font-bold text-slate-900 text-base mb-1">الواتساب والهاتف</h3>
-              <p className="text-sm text-slate-600 font-mono" dir="ltr">+212 688 142 233</p>
+              <p className="text-sm text-slate-600 font-mono" dir="ltr">{WHATSAPP_DISPLAY}</p>
               <span className="text-xs text-gold-700 font-semibold mt-1 inline-block">انقر للتواصل المباشر عبر واتساب</span>
             </div>
           </a>
