@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Komondi - Meta OAuth</title>
+    <style>
+      body { font-family: system-ui, sans-serif; background: #0d1420; color: #fff; display: flex; min-height: 100vh; align-items: center; justify-content: center; margin: 0; }
+      .box { text-align: center; max-width: 480px; padding: 24px; }
+      a { color: #25f4ee; }
+      code { background: #1c2739; padding: 2px 6px; border-radius: 6px; }
+    </style>
+  </head>
+  <body>
+    <div class="box">
+      <h1>Komondi</h1>
+      <p id="status">Traitement de la réponse Meta…</p>
+      <p><a id="manual" href="#">Continuer manuellement</a></p>
+      <p><small>Cette page transmet uniquement le code d'autorisation au serveur local des bots (<code>localhost:8300</code>).</small></p>
+    </div>
+    <script>
+      (function () {
+        var params = new URLSearchParams(window.location.search);
+        var code = params.get('code');
+        var state = params.get('state');
+        var error = params.get('error');
+        var errorDescription = params.get('error_description');
+        var target = 'http://localhost:8300/meta/callback';
+        var qs = [];
+        if (code) qs.push('code=' + encodeURIComponent(code));
+        if (state) qs.push('state=' + encodeURIComponent(state));
+        if (error) qs.push('error=' + encodeURIComponent(error));
+        if (errorDescription) qs.push('error_description=' + encodeURIComponent(errorDescription));
+        var url = target + (qs.length ? '?' + qs.join('&') : '');
+        document.getElementById('manual').href = url;
+        if (!code && !error) {
+          document.getElementById('status').textContent = 'Aucun code reçu.';
+          return;
+        }
+        document.getElementById('status').textContent = 'Redirection vers le serveur local…';
+        window.location.replace(url);
+      })();
+    </script>
+  </body>
+</html>

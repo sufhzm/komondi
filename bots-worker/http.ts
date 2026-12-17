@@ -121,6 +121,49 @@ export async function getJson(
   });
 }
 
+/** PUT raw bytes (used by TikTok's chunked video upload). */
+export async function putBinary(
+  url: string,
+  body: Uint8Array,
+  headers: Record<string, string> = {},
+  timeoutMs = 60000,
+  label = 'PUT binary'
+): Promise<HttpResponse> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(url, {
+      method: 'PUT',
+      headers,
+      body: new Uint8Array(body),
+      signal: controller.signal,
+    });
+    const text = await response.text();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    let data: any = null;
+    if (text) {
+      try {
+        data = JSON.parse(text);
+      } catch {
+        data = text;
+      }
+    }
+    if (!response.ok) {
+      throw new HttpError(
+        response.status,
+        text.slice(0, 500),
+        `${label} — HTTP ${response.status}: ${text.slice(0, 500)}`
+      );
+    }
+    return { status: response.status, data, text };
+  } catch (error) {
+    if (error instanceof HttpError) throw error;
+    throw new Error(`${label} — فشل الاتصال: ${errorMessage(error)}`);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** POST a multipart/form-data body (used to upload media files). */
 export async function postMultipart(
   url: string,

@@ -186,6 +186,9 @@ export function buildAdContent(
     lines.push('', hashtags);
   } else if (platform === 'telegram') {
     lines.push(`🛒 اطلب الآن: ${link}`);
+  } else if (platform === 'whatsapp') {
+    lines.push(`🛒 اطلب الآن: ${link}`);
+    lines.push('', hashtags);
   } else if (platform === 'tiktok') {
     lines.push('🛒 اطلب الآن — الرابط في البايو');
     lines.push(`🔗 ${link}`);
@@ -194,7 +197,12 @@ export function buildAdContent(
     lines.push(`🛒 اطلب الآن: ${link}`);
   }
 
-  const maxLength = platform === 'instagram' || platform === 'tiktok' ? 2200 : 5000;
+  const maxLength =
+    platform === 'instagram' || platform === 'tiktok'
+      ? 2200
+      : platform === 'whatsapp'
+        ? 1024
+        : 5000;
   const text = truncateMultiline(lines.join('\n'), maxLength);
   const priceLine = `💰 ${priceLabel}${discountLabel ? ` (خصم ${discountLabel})` : ''}`;
   const xText = buildXText(title, priceLine, benefit, link);

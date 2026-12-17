@@ -15,7 +15,13 @@
     "bots:live": "tsx bots-worker/index.ts --live",
     "bots:once": "tsx bots-worker/index.ts --once",
     "bots:test": "tsx bots-worker/index.ts --once --dry-run",
-    "bots:help": "tsx bots-worker/index.ts --help"
+    "bots:help": "tsx bots-worker/index.ts --help",
+    "bots:oauth": "tsx bots-worker/oauthServer.ts",
+    "bots:auth:tiktok": "tsx bots-worker/tiktokAuthUrl.ts",
+    "bots:auth:x": "tsx bots-worker/xAuthUrl.ts",
+    "bots:auth:meta": "tsx bots-worker/metaAuthUrl.ts",
+    "firebase:check": "tsx scripts/firebase-check.ts",
+    "firebase:copy": "tsx scripts/firebase-copy.ts"
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.138",

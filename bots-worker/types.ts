@@ -3,7 +3,7 @@
  * The worker is intentionally decoupled from the customer-facing storefront.
  */
 
-export type PlatformKey = 'facebook' | 'instagram' | 'telegram' | 'x' | 'tiktok';
+export type PlatformKey = 'facebook' | 'instagram' | 'telegram' | 'whatsapp' | 'x' | 'tiktok';
 
 export interface ActiveHours {
   /** Opening hour in 24h format (0-23). */

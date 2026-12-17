@@ -1,8 +1,7 @@
 import { createHmac, randomBytes } from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
-import { PROJECT_ROOT, type WorkerConfig, type XCredentials } from '../config';
+import type { WorkerConfig, XCredentials } from '../config';
 import { HttpError, postForm, postJson } from '../http';
+import { saveTokenFile } from '../tokenStore';
 import { dryRunResult, published, skipped } from './common';
 import type { PublishContext, PublishResult, Publisher } from './types';
 
@@ -49,7 +48,7 @@ function buildOAuthHeader(method: string, url: string, credentials: XCredentials
     .join(', ')}`;
 }
 
-const X_TOKEN_FILE = path.resolve(PROJECT_ROOT, 'bots-worker', 'x-token.json');
+const X_TOKEN_FILE = 'x-token.json';
 
 /**
  * Refreshes the OAuth 2.0 user token (X apps created after 2026-12-01 only
@@ -78,10 +77,7 @@ async function refreshOAuth2Token(credentials: XCredentials, timeoutMs: number):
   credentials.oauth2AccessToken = accessToken;
   credentials.oauth2RefreshToken = refreshToken;
   try {
-    fs.writeFileSync(
-      X_TOKEN_FILE,
-      JSON.stringify({ ...response.data, savedAt: new Date().toISOString() }, null, 2)
-    );
+    saveTokenFile(X_TOKEN_FILE, { ...response.data, refresh_token: refreshToken });
   } catch {
     // Saving is best effort; the in-memory token is still usable.
   }

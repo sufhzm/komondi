@@ -9,6 +9,7 @@ import {
   Instagram,
   KeyRound,
   Loader2,
+  MessageCircle,
   Music2,
   Play,
   Power,
@@ -107,6 +108,7 @@ const PLATFORM_META: Record<
   facebook: { icon: Facebook, tone: 'bg-blue-50 text-blue-600', hint: 'صفحة + ريلز' },
   instagram: { icon: Instagram, tone: 'bg-pink-50 text-pink-600', hint: 'ريلز + منشورات' },
   telegram: { icon: Send, tone: 'bg-sky-50 text-sky-600', hint: 'قناة تيليجرام' },
+  whatsapp: { icon: MessageCircle, tone: 'bg-emerald-50 text-emerald-600', hint: 'قناة / واتساب أعمال' },
   x: { icon: Twitter, tone: 'bg-slate-100 text-slate-800', hint: 'X / تويتر' },
   tiktok: { icon: Music2, tone: 'bg-slate-900 text-white', hint: 'فيديو فقط' },
 };

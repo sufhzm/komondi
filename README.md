@@ -34,6 +34,18 @@ npm run bots:live   # force live mode, ignoring DRY_RUN
 Configure tokens in `.env` (see `.env.example`) and read
 [`bots-worker/README.md`](bots-worker/README.md) for the full guide.
 
+OAuth helpers (X and TikTok):
+
+```bash
+npm run bots:oauth        # local callback server on port 8300
+npm run bots:auth:x       # prints X authorization URL
+npm run bots:auth:tiktok  # prints TikTok authorization URL
+npm run bots:auth:meta    # prints Meta (Facebook + Instagram) authorization URL
+```
+
+WhatsApp is supported in two ways: a channel webhook bridge (`WA_WEBHOOK_URL`) or
+the official WhatsApp Cloud API (`WA_ACCESS_TOKEN`, `WA_PHONE_NUMBER_ID`, `WA_TO`).
+
 Admin control: open the store dashboard and click **«🤖 تحكم البوتات»**. From there
 you can toggle each platform, edit its random interval and active hours, switch
 between simulation and live mode, and start/stop the background worker. Settings

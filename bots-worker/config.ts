@@ -1,7 +1,7 @@
 import dotenv from 'dotenv';
-import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readTokenField } from './tokenStore';
 import type { ActiveHours, PlatformKey } from './types';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -22,12 +22,20 @@ export const CLI = {
   dryRun: CLI_ARGS.has('--dry-run') ? true : CLI_ARGS.has('--live') ? false : undefined,
 };
 
-export const PLATFORM_KEYS: PlatformKey[] = ['facebook', 'instagram', 'telegram', 'x', 'tiktok'];
+export const PLATFORM_KEYS: PlatformKey[] = [
+  'facebook',
+  'instagram',
+  'telegram',
+  'whatsapp',
+  'x',
+  'tiktok',
+];
 
 export const PLATFORM_LABELS: Record<PlatformKey, string> = {
   facebook: 'Facebook Page & Reels',
   instagram: 'Instagram Reels/Posts',
   telegram: 'Telegram Channel',
+  whatsapp: 'WhatsApp Channel / Business',
   x: 'X (Twitter)',
   tiktok: 'TikTok',
 };
@@ -78,15 +86,37 @@ export interface XCredentials {
 
 export interface TikTokCredentials {
   accessToken: string;
+  refreshToken: string;
   openId: string;
+  clientKey: string;
+  clientSecret: string;
   webhookUrl: string;
   apiUrl: string;
+  /** PUBLIC_TO_EVERYONE, MUTUAL_FOLLOW_FRIENDS, FOLLOWER_OF_CREATOR or SELF_ONLY. */
+  privacyLevel: string;
+  /** PULL_FROM_URL first (fast), then FILE_UPLOAD as a fallback. */
+  pullFromUrl: boolean;
+  /** With the video.upload scope, upload to the creator's inbox instead of failing. */
+  inboxFallback: boolean;
+  pollIntervalMs: number;
+  pollTimeoutMs: number;
+}
+
+export interface WhatsAppCredentials {
+  accessToken: string;
+  phoneNumberId: string;
+  recipients: string[];
+  templateName: string;
+  templateLang: string;
+  webhookUrl: string;
+  webhookToken: string;
 }
 
 export interface PlatformCredentials {
   facebook: FacebookCredentials;
   instagram: InstagramCredentials;
   telegram: TelegramCredentials;
+  whatsapp: WhatsAppCredentials;
   x: XCredentials;
   tiktok: TikTokCredentials;
 }
@@ -158,36 +188,12 @@ function trimTrailingSlash(value: string): string {
 }
 
 /**
- * Reads the access token saved by bots-worker/oauthServer.ts after the TikTok
- * Login Kit authorization, so the worker can publish without extra env vars.
+ * Reads the access/refresh token saved by bots-worker/oauthServer.ts after the
+ * TikTok Login Kit authorization, so the worker can publish without extra env
+ * vars. The open_id is stored in the same file by the callback server.
  */
-function readTikTokTokenFile(): string {
-  return readJsonToken('tiktok-token.json', 'access_token');
-}
-
-/** Reads a token field from a JSON file written by the local OAuth server. */
-function readJsonToken(file: string, field: string): string {
-  try {
-    const filePath = path.resolve(HERE, file);
-    if (!fs.existsSync(filePath)) return '';
-    const parsed = JSON.parse(fs.readFileSync(filePath, 'utf-8')) as Record<string, unknown>;
-    const token = typeof parsed[field] === 'string' ? String(parsed[field]).trim() : '';
-    const expiresIn = Number(parsed.expires_in || 0);
-    const savedAt = Date.parse(String(parsed.savedAt || ''));
-    // Refresh tokens outlive access tokens, so only the access token expires.
-    if (
-      field === 'access_token' &&
-      token &&
-      expiresIn > 0 &&
-      Number.isFinite(savedAt) &&
-      Date.now() > savedAt + expiresIn * 1000
-    ) {
-      return '';
-    }
-    return token;
-  } catch {
-    return '';
-  }
+function readTikTokTokenFile(field: string, expiryField = 'expires_in'): string {
+  return readTokenField('tiktok-token.json', field, expiryField);
 }
 
 function readCredentials(): PlatformCredentials {
@@ -195,15 +201,21 @@ function readCredentials(): PlatformCredentials {
 
   return {
     facebook: {
-      pageId: str('FB_PAGE_ID'),
-      accessToken: str('FB_PAGE_ACCESS_TOKEN'),
+      pageId: str('FB_PAGE_ID', readTokenField('meta-token.json', 'pageId', '')),
+      accessToken: str(
+        'FB_PAGE_ACCESS_TOKEN',
+        readTokenField('meta-token.json', 'pageAccessToken', '')
+      ),
       graphVersion,
       publishReels: bool('FB_PUBLISH_REELS', true),
       commentLink: bool('FB_COMMENT_LINK', true),
     },
     instagram: {
-      userId: str('IG_USER_ID'),
-      accessToken: str('IG_ACCESS_TOKEN'),
+      userId: str('IG_USER_ID', readTokenField('meta-token.json', 'instagramUserId', '')),
+      accessToken: str(
+        'IG_ACCESS_TOKEN',
+        readTokenField('meta-token.json', 'instagramAccessToken', '')
+      ),
       graphVersion,
       shareToFeed: bool('IG_SHARE_TO_FEED', true),
     },
@@ -212,22 +224,42 @@ function readCredentials(): PlatformCredentials {
       chatId: str('TELEGRAM_CHAT_ID', str('TG_CHAT_ID')),
       disableNotification: bool('TELEGRAM_DISABLE_NOTIFICATION', false),
     },
+    whatsapp: {
+      accessToken: str('WHATSAPP_ACCESS_TOKEN', str('WA_ACCESS_TOKEN')),
+      phoneNumberId: str('WHATSAPP_PHONE_NUMBER_ID', str('WA_PHONE_NUMBER_ID')),
+      recipients: list('WHATSAPP_TO', list('WA_TO', [])),
+      templateName: str('WHATSAPP_TEMPLATE_NAME', str('WA_TEMPLATE_NAME')),
+      templateLang: str('WHATSAPP_TEMPLATE_LANG', str('WA_TEMPLATE_LANG', 'ar')),
+      webhookUrl: str('WHATSAPP_WEBHOOK_URL', str('WA_WEBHOOK_URL')),
+      webhookToken: str('WHATSAPP_WEBHOOK_TOKEN', str('WA_WEBHOOK_TOKEN')),
+    },
     x: {
       apiKey: str('X_API_KEY', str('TWITTER_API_KEY')),
       apiSecret: str('X_API_SECRET', str('TWITTER_API_SECRET')),
       accessToken: str('X_ACCESS_TOKEN', str('TWITTER_ACCESS_TOKEN')),
       accessTokenSecret: str('X_ACCESS_TOKEN_SECRET', str('TWITTER_ACCESS_TOKEN_SECRET')),
       apiUrl: str('X_API_URL', 'https://api.x.com/2/tweets'),
-      oauth2AccessToken: str('X_OAUTH2_ACCESS_TOKEN', readJsonToken('x-token.json', 'access_token')),
-      oauth2RefreshToken: str('X_OAUTH2_REFRESH_TOKEN', readJsonToken('x-token.json', 'refresh_token')),
+      oauth2AccessToken: str('X_OAUTH2_ACCESS_TOKEN', readTokenField('x-token.json', 'access_token')),
+      oauth2RefreshToken: str('X_OAUTH2_REFRESH_TOKEN', readTokenField('x-token.json', 'refresh_token', '')),
       clientId: str('X_CLIENT_ID'),
       clientSecret: str('X_CLIENT_SECRET'),
     },
     tiktok: {
-      accessToken: str('TIKTOK_ACCESS_TOKEN', readTikTokTokenFile()),
-      openId: str('TIKTOK_OPEN_ID'),
+      accessToken: str('TIKTOK_ACCESS_TOKEN', readTikTokTokenFile('access_token')),
+      refreshToken: str(
+        'TIKTOK_REFRESH_TOKEN',
+        readTikTokTokenFile('refresh_token', 'refresh_expires_in')
+      ),
+      openId: str('TIKTOK_OPEN_ID', readTikTokTokenFile('open_id', '')),
+      clientKey: str('TIKTOK_CLIENT_KEY'),
+      clientSecret: str('TIKTOK_CLIENT_SECRET'),
       webhookUrl: str('TIKTOK_WEBHOOK_URL'),
       apiUrl: str('TIKTOK_API_URL'),
+      privacyLevel: str('TIKTOK_PRIVACY_LEVEL', 'PUBLIC_TO_EVERYONE'),
+      pullFromUrl: bool('TIKTOK_PULL_FROM_URL', true),
+      inboxFallback: bool('TIKTOK_INBOX_FALLBACK', true),
+      pollIntervalMs: int('TIKTOK_POLL_INTERVAL_MS', 5000, 1000, 60000),
+      pollTimeoutMs: int('TIKTOK_POLL_TIMEOUT_MS', 180000, 30000, 600000),
     },
   };
 }
@@ -240,6 +272,13 @@ export function platformHasCredentials(key: PlatformKey, credentials: PlatformCr
       return Boolean(credentials.instagram.userId && credentials.instagram.accessToken);
     case 'telegram':
       return Boolean(credentials.telegram.botToken && credentials.telegram.chatId);
+    case 'whatsapp':
+      return Boolean(
+        credentials.whatsapp.webhookUrl ||
+          (credentials.whatsapp.accessToken &&
+            credentials.whatsapp.phoneNumberId &&
+            credentials.whatsapp.recipients.length > 0)
+      );
     case 'x':
       return Boolean(
         credentials.x.oauth2AccessToken ||
@@ -251,9 +290,10 @@ export function platformHasCredentials(key: PlatformKey, credentials: PlatformCr
       );
     case 'tiktok':
       return Boolean(
-        credentials.tiktok.webhookUrl ||
-          credentials.tiktok.apiUrl ||
-          (credentials.tiktok.accessToken && credentials.tiktok.openId)
+        credentials.tiktok.accessToken ||
+          credentials.tiktok.refreshToken ||
+          credentials.tiktok.webhookUrl ||
+          credentials.tiktok.apiUrl
       );
     default:
       return false;
@@ -264,6 +304,7 @@ const DEFAULT_BOTS: Record<PlatformKey, { min: number; max: number; start: numbe
   facebook: { min: 60, max: 180, start: 9, end: 23 },
   instagram: { min: 90, max: 240, start: 9, end: 23 },
   telegram: { min: 45, max: 120, start: 8, end: 23 },
+  whatsapp: { min: 60, max: 180, start: 9, end: 23 },
   x: { min: 60, max: 180, start: 9, end: 23 },
   tiktok: { min: 120, max: 300, start: 10, end: 22 },
 };
@@ -272,6 +313,7 @@ const ENV_PREFIXES: Record<PlatformKey, string> = {
   facebook: 'FB',
   instagram: 'IG',
   telegram: 'TG',
+  whatsapp: 'WA',
   x: 'X',
   tiktok: 'TIKTOK',
 };

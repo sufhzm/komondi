@@ -11,7 +11,7 @@ npm run bots   # Worker البوتات (عملية مستقلة)
 
 ## المبدأ
 
-- **1 Bot = 1 Platform**: يوجد بوت واحد لكل منصة: Facebook، Instagram، Telegram، X، TikTok.
+- **1 Bot = 1 Platform**: يوجد بوت واحد لكل منصة: Facebook، Instagram، Telegram، WhatsApp، X، TikTok.
 - كل بوت له مؤقت عشوائي خاص: `minMinutes` / `maxMinutes`.
 - كل بوت له ساعات نشاط خاصة: `activeHours.start` / `activeHours.end`.
 - كل بوت له سجل منتجات منشورة خاص (`recentProductIds`) لتفادي تكرار نفس المنتج مباشرة.
@@ -48,6 +48,62 @@ DRY_RUN=false
 ```bash
 npm run bots -- --live
 ```
+
+## ربط الحسابات (OAuth)
+
+### X (Twitter) — OAuth 2.0 مع PKCE
+
+1. شغّل خادم الاستقبال المحلي (يبقى مفتوحاً أثناء الربط):
+   ```bash
+   npm run bots:oauth
+   ```
+2. في طرفية ثانية اطبع رابط التفويض:
+   ```bash
+   npm run bots:auth:x
+   ```
+3. افتح الرابط في المتصفح وأنت مسجّل في حساب X الخاص بالمتجر. بعد الموافقة
+   يعود المتصفح إلى `X_REDIRECT_URI` (`/x-callback.html`) الذي يحوّل الكود إلى
+   `http://localhost:8300/x/callback`، فيُحفظ التوكن في `bots-worker/x-token.json`.
+4. للتحقق: `http://localhost:8300/status` (لا يعرض أي توكن).
+
+ملاحظة: نشر X يحتاج رصيداً في حساب مطور X (خطة Free محدودة جداً)؛ خطأ
+`HTTP 402 credits depleted` يأتي من X وليس من الـ Worker.
+
+### TikTok — Login Kit + Content Posting API
+
+1. `npm run bots:oauth` ثم `npm run bots:auth:tiktok`.
+2. افتح الرابط الناتج في المتصفح وسجّل الدخول بحساب TikTok، فيُحفظ التوكن في
+   `bots-worker/tiktok-token.json` (يتضمن `refresh_token` و`open_id`).
+3. الـ Worker يجدد الـ access token تلقائياً عند انتهاء صلاحيته.
+
+- الصلاحيات الافتراضية: `user.info.basic,video.publish` (نشر مباشر).
+- إذا كان تطبيقك معتمداً بـ `video.upload` فقط، عيّن
+  `TIKTOK_SCOPES="user.info.basic,video.upload"` وسيرفع الـ Worker الفيديو إلى
+  صندوق TikTok (مسودات) لتكمله من التطبيق (`TIKTOK_INBOX_FALLBACK=true`).
+- قبل اعتماد تطبيق TikTok، تكون المنشورات المباشرة خاصة (`SELF_ONLY`) فقط.
+
+### Facebook و Instagram — عبر تطبيق Meta
+
+1. أضف في `.env`:
+   ```env
+   META_APP_ID="..."
+   META_APP_SECRET="..."
+   META_REDIRECT_URI="https://komondi.vercel.app/meta-callback.html"
+   # اختياري لتحديد الصفحة:
+   #META_PAGE_ID="..."
+   ```
+2. `npm run bots:oauth` ثم `npm run bots:auth:meta` وافتح الرابط ووافق على الصلاحيات.
+3. يحفظ الخادم تلقائياً `meta-token.json` (معرّف الصفحة والتوكن، ومعرّف حساب Instagram Business المرتبط بها)، ويقرأه الـ Worker دون إعادة تشغيل.
+
+يمكن أيضاً وضع `FB_PAGE_ID` / `FB_PAGE_ACCESS_TOKEN` و`IG_USER_ID` / `IG_ACCESS_TOKEN` يدوياً في `.env`.
+
+### WhatsApp (قناة / واتساب أعمال)
+
+لا توفّر Meta واجهة API رسمية للنشر في «قنوات واتساب»، لذلك يدعم الـ Worker وضعين:
+
+- **قناة عبر جسر (Webhook)**: `WA_WEBHOOK_URL` (مع `WA_WEBHOOK_TOKEN` اختيارياً) — يرسل الـ Worker JSON جاهزاً (النص، الرابط، الصورة/الفيديو، بيانات المنتج) إلى جسرك الذي ينشر في القناة.
+- **WhatsApp Cloud API**: `WA_ACCESS_TOKEN` + `WA_PHONE_NUMBER_ID` + `WA_TO` (أرقام E.164 مفصولة بفواصل). يرسل صورة/فيديو أو نصاً، أو قالباً معتمداً عند تعيين `WA_TEMPLATE_NAME` (يقبل 3 معاملات: الاسم، الثمن، الرابط).
+- الصور من نوع WebP تُرسل تلقائياً كرسالة نصية برابط معاينة لأن Cloud API لا يقبلها كرابط صورة مباشر.
 
 ## التوقيت العشوائي (Random Cron / Jitter)
 
@@ -100,6 +156,7 @@ BOTS_DEFAULT_ACTIVE_END=0
 - **Facebook**: فيديو/صورة + النص، ورابط المنتج في **أول تعليق** تلقائياً.
 - **Instagram**: Reels إن وُجد فيديو عام، وإلا صورة، مع هاشتاغات.
 - **Telegram**: `sendVideo`/`sendPhoto` مع زر Inline URL مباشر.
+- **WhatsApp**: جسر قناة عبر Webhook أو WhatsApp Cloud API (وسائط/نص/قالب).
 - **X**: ملخص محصور في 280 حرفاً مع احتساب الرابط كـ 23 حرفاً.
 - **TikTok**: يجهّز JSON كامل ويرسله إلى `TIKTOK_WEBHOOK_URL` أو `TIKTOK_API_URL`.
 
@@ -147,8 +204,11 @@ POST /api/bots/:key/test       دورة محاكاة معزولة لمنصة و�
 | `FB_*` | بيانات صفحة فيسبوك | — |
 | `IG_*` | بيانات Instagram Graph | — |
 | `TG_*` / `TELEGRAM_*` | قناة تيليغرام | — |
-| `X_*` | OAuth 1.0a لـ X | — |
-| `TIKTOK_*` | جسر النشر لـ TikTok | — |
+| `WA_*` / `WHATSAPP_*` | قناة واتساب (جسر) أو WhatsApp Cloud API | — |
+| `META_APP_ID` / `META_APP_SECRET` | ربط Facebook + Instagram عبر OAuth | — |
+| `X_*` | OAuth 2.0 (أو OAuth 1.0a) لـ X | — |
+| `TIKTOK_CLIENT_KEY` / `TIKTOK_CLIENT_SECRET` | تطبيق Login Kit (OAuth) | — |
+| `TIKTOK_*` | النشر المباشر لـ TikTok أو الجسر البديل | — |
 
 كل منصة تقبل أيضاً:
 
@@ -161,7 +221,7 @@ FB_ACTIVE_END=23
 FB_RECENT_LIMIT=5
 ```
 
-نفس النمط لـ `IG_*` و`TG_*` و`X_*` و`TIKTOK_*`.
+نفس النمط لـ `IG_*` و`TG_*` و`WA_*` و`X_*` و`TIKTOK_*`.
 
 يكون البوت مفعّلاً تلقائياً في `DRY_RUN`، أو عند وجود بيانات اعتماد صحيحة.
 يمكن تعطيله صراحة بـ `FB_ENABLED=false`.
@@ -187,9 +247,14 @@ FB_RECENT_LIMIT=5
   يجب أن يكون رابطاً عاماً HTTP(S)، وليس `blob:` أو `data:`.
 - **Telegram**: أضف البوت كـ Admin في القناة، واستعمل `@channelusername` أو
   `-100...` في `TELEGRAM_CHAT_ID`.
-- **X**: يستعمل OAuth 1.0a (User context) لأن النشر يحتاج صلاحية كتابة.
-- **TikTok**: واجهة النشر المباشرة تتطلب موافقة/تطبيق TikTok. لهذا يرسل الـ Worker
-  Payload جاهزاً إلى Webhook أو جسر API. المنتجات بدون فيديو عام تُستبعد تلقائياً.
+- **X**: يستعمل OAuth 2.0 (User context) مع تجديد تلقائي للتوكن، ويبقى دعم
+  OAuth 1.0a متاحاً للتطبيقات القديمة.
+- **TikTok**: يستعمل Content Posting API مباشرة عند وجود توكن Login Kit
+  (`tiktok-token.json`): استعلام معلومات المنشئ، ثم النشر المباشر عبر
+  `PULL_FROM_URL` (مع رجوع تلقائي إلى `FILE_UPLOAD` بالرفع المجزّأ)، ثم متابعة
+  حالة النشر. إن لم تتوفر صلاحية النشر المباشر يُرفع الفيديو إلى صندوق TikTok.
+  ما زال بإمكانك استخدام `TIKTOK_WEBHOOK_URL` أو `TIKTOK_API_URL` كجسر بديل.
+  المنتجات بدون فيديو عام HTTPS تُستبعد تلقائياً.
 
 ## إضافة منصة جديدة
 
