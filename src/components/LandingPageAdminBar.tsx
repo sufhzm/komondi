@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Plus, Package, Sparkles, X, CheckCircle, Trash2, ShieldAlert, RefreshCcw, Image as ImageIcon, Edit3, Download, Upload, GripVertical, ArrowUp, ArrowDown, Save, Bot } from 'lucide-react';
+import { Plus, Package, Sparkles, X, CheckCircle, Trash2, ShieldAlert, RefreshCcw, Image as ImageIcon, ImageOff, Edit3, Download, Upload, GripVertical, ArrowUp, ArrowDown, Save, Bot } from 'lucide-react';
 import { Product, ViewMode } from '../types';
 import { getSavedProducts, deleteProduct, deleteProducts, resetProducts, saveCustomProduct, updateProduct, exportProductsJson, importProductsJson, saveProductToFirestore, deleteProductAsync, deleteProductsAsync } from '../utils/productStorage';
 
@@ -58,6 +58,13 @@ export const LandingPageAdminBar: React.FC<LandingPageAdminBarProps> = ({ onNavi
   const [prodWholesalePrice, setProdWholesalePrice] = useState('');
   const [profitMargin, setProfitMargin] = useState('50');
   const [prodImage, setProdImage] = useState('');
+  const [brokenAdminImageUrls, setBrokenAdminImageUrls] = useState<string[]>([]);
+  const markAdminImageBroken = (url: string, broken: boolean) => {
+    setBrokenAdminImageUrls(current => {
+      if (broken) return current.includes(url) ? current : [...current, url];
+      return current.includes(url) ? current.filter(item => item !== url) : current;
+    });
+  };
   const [prodUrl, setProdUrl] = useState('');
   const [secondaryImages, setSecondaryImages] = useState<string[]>(['']);
   const [prodDesc, setProdDesc] = useState('');
@@ -857,8 +864,32 @@ export const LandingPageAdminBar: React.FC<LandingPageAdminBarProps> = ({ onNavi
                   onChange={(e) => setProdImage(e.target.value)}
                   placeholder="https://... أو /media/products/..."
                   dir="ltr"
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-slate-100 focus:border-gold-500 focus:outline-none"
+                  className={`w-full bg-slate-950 border rounded-xl px-4 py-2.5 text-sm text-slate-100 focus:border-gold-500 focus:outline-none ${
+                    brokenAdminImageUrls.includes(prodImage) ? 'border-rose-500' : 'border-slate-800'
+                  }`}
                 />
+                {prodImage.trim() && (
+                  <div className="mt-2 flex items-center gap-2">
+                    {brokenAdminImageUrls.includes(prodImage) ? (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-400">
+                        <ImageOff className="w-3.5 h-3.5" /> الصورة غير قابلة للتحميل — بدّلها أو احذفها
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-400">
+                        <CheckCircle className="w-3.5 h-3.5" /> الصورة الرئيسية ظاهرة بشكل جيد
+                      </span>
+                    )}
+                    <img
+                      key={prodImage}
+                      src={prodImage}
+                      alt=""
+                      className="hidden"
+                      referrerPolicy="no-referrer"
+                      onError={() => markAdminImageBroken(prodImage, true)}
+                      onLoad={() => markAdminImageBroken(prodImage, false)}
+                    />
+                  </div>
+                )}
               </div>
 
               <div>
@@ -958,8 +989,35 @@ export const LandingPageAdminBar: React.FC<LandingPageAdminBarProps> = ({ onNavi
                             onChange={(e) => handleUpdateSecondaryImage(idx, e.target.value)}
                             placeholder={`رابط الصورة الفرعية ${idx + 1} (https://... أو /media/...)`}
                             dir="ltr"
-                            className="flex-1 bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-white focus:border-gold-500 focus:outline-none font-mono"
+                            className={`flex-1 bg-slate-900 border rounded-lg px-2.5 py-1.5 text-xs text-white focus:border-gold-500 focus:outline-none font-mono ${
+                              brokenAdminImageUrls.includes(imgUrl) ? 'border-rose-500' : 'border-slate-800'
+                            }`}
                           />
+                          {imgUrl.trim() && (
+                            <span
+                              title={brokenAdminImageUrls.includes(imgUrl) ? 'الصورة غير قابلة للتحميل — احذفها بزر الحذف' : 'الصورة ظاهرة'}
+                              className={`p-1 rounded-md shrink-0 ${
+                                brokenAdminImageUrls.includes(imgUrl)
+                                  ? 'bg-rose-500/20 text-rose-400'
+                                  : 'bg-emerald-500/10 text-emerald-400'
+                              }`}
+                            >
+                              {brokenAdminImageUrls.includes(imgUrl) ? (
+                                <ImageOff className="w-3.5 h-3.5" />
+                              ) : (
+                                <CheckCircle className="w-3.5 h-3.5" />
+                              )}
+                              <img
+                                key={imgUrl}
+                                src={imgUrl}
+                                alt=""
+                                className="hidden"
+                                referrerPolicy="no-referrer"
+                                onError={() => markAdminImageBroken(imgUrl, true)}
+                                onLoad={() => markAdminImageBroken(imgUrl, false)}
+                              />
+                            </span>
+                          )}
                           {secondaryImages.length > 1 && (
                             <button
                               type="button"

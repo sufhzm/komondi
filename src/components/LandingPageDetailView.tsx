@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { CheckCircle2, ShieldCheck, Truck, Phone, User, Building2, Play, Video, Star, CreditCard, ChevronLeft, ChevronRight, X, ZoomIn } from 'lucide-react';
+import { CheckCircle2, ShieldCheck, Truck, Phone, User, Building2, Play, Video, Star, CreditCard, ChevronLeft, ChevronRight, X, ZoomIn, ImageOff } from 'lucide-react';
 import { Product } from '../types';
 import { getProductReviews } from '../utils/productReviews';
 import { createProductSnapshot, saveOrder } from '../utils/orderStorage';
@@ -166,27 +166,28 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
     image: product.image,
     images: product.images
   });
-  const availableImages = allImages
-    .map((url, index) => ({ url, index }))
-    .filter(({ url }) => !failedImageUrls.includes(url));
-  const activeImage = availableImages.find(({ index }) => index === activeImageIndex) || availableImages[0];
+  // Every image stays in the gallery. When one cannot be loaded we show a
+  // clearly marked placeholder instead of silently dropping it, so the owner
+  // can spot the broken links and remove them from the admin panel.
+  const galleryImages = allImages.map((url, index) => ({ url, index }));
+  const activeImage = galleryImages.find(({ index }) => index === activeImageIndex) || galleryImages[0];
 
   const showPreviousImage = () => {
-    if (availableImages.length === 0) return;
-    const activeIndex = availableImages.findIndex(({ index }) => index === activeImageIndex);
-    const previousIndex = (activeIndex - 1 + availableImages.length) % availableImages.length;
-    setActiveImageIndex(availableImages[previousIndex].index);
+    if (galleryImages.length === 0) return;
+    const activeIndex = galleryImages.findIndex(({ index }) => index === activeImageIndex);
+    const previousIndex = (activeIndex - 1 + galleryImages.length) % galleryImages.length;
+    setActiveImageIndex(galleryImages[previousIndex].index);
   };
   const showNextImage = () => {
-    if (availableImages.length === 0) return;
-    const activeIndex = availableImages.findIndex(({ index }) => index === activeImageIndex);
-    const nextIndex = (activeIndex + 1) % availableImages.length;
-    setActiveImageIndex(availableImages[nextIndex].index);
+    if (galleryImages.length === 0) return;
+    const activeIndex = galleryImages.findIndex(({ index }) => index === activeImageIndex);
+    const nextIndex = (activeIndex + 1) % galleryImages.length;
+    setActiveImageIndex(galleryImages[nextIndex].index);
   };
 
-  const handleImageError = (url: string, index: number) => {
+  const handleImageError = (url: string) => {
     // The remote image host is unreliable (it returns 404 or times out on the
-    // same URL), so retry twice before hiding the picture for good.
+    // same URL), so retry twice before replacing the picture with a placeholder.
     const attempts = imageRetryAttempts.current[url] || 0;
     if (attempts < 2) {
       imageRetryAttempts.current[url] = attempts + 1;
@@ -197,16 +198,6 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
     }
 
     setFailedImageUrls(current => current.includes(url) ? current : [...current, url]);
-    if (index !== activeImageIndex) return;
-
-    const fallbackIndex = allImages.findIndex((candidate, candidateIndex) =>
-      candidateIndex !== index && !failedImageUrls.includes(candidate)
-    );
-    if (fallbackIndex >= 0) {
-      setActiveImageIndex(fallbackIndex);
-    } else if (allVideoUrls.length > 0) {
-      setShowVideoActive(true);
-    }
   };
 
   useEffect(() => {
@@ -220,7 +211,7 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isImageViewerOpen, availableImages.length]);
+  }, [isImageViewerOpen, galleryImages.length]);
 
   const allVideoUrlsKey = allVideoUrls.join('\n');
   useEffect(() => {
@@ -494,6 +485,14 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
                       className="bg-slate-100"
                     />
                   )
+                ) : activeImage && failedImageUrls.includes(activeImage.url) ? (
+                  <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-slate-100 text-slate-500">
+                    <ImageOff className="h-10 w-10" />
+                    <span className="text-sm font-semibold">الصورة غير متاحة</span>
+                    <span className="text-xs text-slate-400">
+                      صورة {activeImage.index + 1} من {galleryImages.length}
+                    </span>
+                  </div>
                 ) : activeImage ? (
                   <button
                     type="button"
@@ -505,7 +504,7 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
                       key={`${activeImage.url}:${imageRetryTokens[activeImage.url] || 0}`}
                       src={activeImage.url}
                       alt={product.title}
-                      onError={() => handleImageError(activeImage.url, activeImage.index)}
+                      onError={() => handleImageError(activeImage.url)}
                       className="block w-full h-full object-contain object-center"
                       referrerPolicy="no-referrer"
                     />
@@ -532,7 +531,7 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
               </div>
 
               {/* Thumbnails */}
-              {(availableImages.length > 1 || allVideoUrls.length > 0) && (
+              {(galleryImages.length > 1 || allVideoUrls.length > 0) && (
                 <div className="thumb-strip flex items-center gap-2 overflow-x-auto py-1 pb-2 snap-x justify-start lg:w-32 lg:shrink-0 lg:flex-col lg:overflow-x-hidden lg:overflow-y-auto lg:max-h-[460px] lg:rounded-lg lg:bg-slate-50 lg:p-1.5 lg:pb-1.5">
                   {allVideoUrls.map((videoUrl, index) => (
                     <button
@@ -568,7 +567,7 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
                     </button>
                   ))}
 
-                  {availableImages.map(({ url, index }) => (
+                  {galleryImages.map(({ url, index }) => (
                     <button
                       key={url}
                       type="button"
@@ -581,14 +580,21 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
                         (!showVideoActive && activeImageIndex === index) ? 'border-gold-500 ring-2 ring-gold-300' : 'border-slate-200'
                       }`}
                     >
-                      <img
-                        key={`${url}:${imageRetryTokens[url] || 0}`}
-                        src={url}
-                        alt={`Thumbnail ${index + 1}`}
-                        onError={() => handleImageError(url, index)}
-                        className="w-full h-full object-contain bg-white"
-                        referrerPolicy="no-referrer"
-                      />
+                      {failedImageUrls.includes(url) ? (
+                        <span className="flex h-full w-full flex-col items-center justify-center gap-0.5 bg-slate-100 text-slate-400">
+                          <ImageOff className="h-5 w-5" />
+                          <span className="text-[9px] font-bold">غير متاحة</span>
+                        </span>
+                      ) : (
+                        <img
+                          key={`${url}:${imageRetryTokens[url] || 0}`}
+                          src={url}
+                          alt={`Thumbnail ${index + 1}`}
+                          onError={() => handleImageError(url)}
+                          className="w-full h-full object-contain bg-white"
+                          referrerPolicy="no-referrer"
+                        />
+                      )}
                     </button>
                   ))}
                 </div>
@@ -617,16 +623,24 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
 
                 <div className="relative flex min-h-0 flex-1 items-center justify-center">
                   {activeImage && (
-                    <img
-                      key={`viewer:${activeImage.url}:${imageRetryTokens[activeImage.url] || 0}`}
-                      src={activeImage.url}
-                      alt={`${product.title} - الصورة ${activeImage.index + 1}`}
-                      onError={() => handleImageError(activeImage.url, activeImage.index)}
-                      className="max-h-[68vh] max-w-full object-contain"
-                      referrerPolicy="no-referrer"
-                    />
+                    failedImageUrls.includes(activeImage.url) ? (
+                      <div className="flex h-[40vh] w-full max-w-xl flex-col items-center justify-center gap-2 rounded-xl bg-white/10 text-slate-300">
+                        <ImageOff className="h-12 w-12" />
+                        <span className="text-sm font-bold">الصورة غير متاحة</span>
+                        <span className="text-xs text-slate-400">صورة {activeImage.index + 1} من {galleryImages.length}</span>
+                      </div>
+                    ) : (
+                      <img
+                        key={`viewer:${activeImage.url}:${imageRetryTokens[activeImage.url] || 0}`}
+                        src={activeImage.url}
+                        alt={`${product.title} - الصورة ${activeImage.index + 1}`}
+                        onError={() => handleImageError(activeImage.url)}
+                        className="max-h-[68vh] max-w-full object-contain"
+                        referrerPolicy="no-referrer"
+                      />
+                    )
                   )}
-                  {availableImages.length > 1 && <>
+                  {galleryImages.length > 1 && <>
                     <button type="button" onClick={showPreviousImage} aria-label="الصورة السابقة" className="absolute right-2 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full bg-black/60 text-white hover:bg-black/80 sm:right-4">
                       <ChevronRight className="h-6 w-6" />
                     </button>
@@ -637,15 +651,21 @@ export const LandingPageDetailView: React.FC<LandingPageDetailViewProps> = ({
                 </div>
 
                 <div className="flex items-center justify-center gap-2 overflow-x-auto py-1">
-                  {availableImages.map(({ url, index }) => (
+                  {galleryImages.map(({ url, index }) => (
                     <button key={url} type="button" onClick={() => setActiveImageIndex(index)} aria-label={`عرض الصورة ${index + 1}`} aria-current={activeImageIndex === index} className={`h-14 w-14 shrink-0 overflow-hidden rounded-md border-2 sm:h-16 sm:w-16 ${activeImageIndex === index ? 'border-gold-400' : 'border-white/30'}`}>
-                      <img
-                        src={url}
-                        alt=""
-                        onError={() => handleImageError(url, index)}
-                        className="h-full w-full object-cover"
-                        referrerPolicy="no-referrer"
-                      />
+                      {failedImageUrls.includes(url) ? (
+                        <span className="flex h-full w-full items-center justify-center bg-slate-800 text-slate-500">
+                          <ImageOff className="h-5 w-5" />
+                        </span>
+                      ) : (
+                        <img
+                          src={url}
+                          alt=""
+                          onError={() => handleImageError(url)}
+                          className="h-full w-full object-cover"
+                          referrerPolicy="no-referrer"
+                        />
+                      )}
                     </button>
                   ))}
                 </div>
