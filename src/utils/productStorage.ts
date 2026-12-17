@@ -1,13 +1,13 @@
 import { Product } from '../types';
 import { MOCK_PRODUCTS } from '../data/mockProducts';
 import { db } from '../lib/firebase';
-import { collection, getDocs, doc, setDoc, deleteDoc } from 'firebase/firestore';
+import { collection, getDocsFromServer, doc, setDoc, deleteDoc } from 'firebase/firestore';
 
 const PRODUCTS_COLLECTION = 'products';
 
 export async function fetchProductsFromFirestore(): Promise<Product[]> {
   try {
-    const querySnapshot = await getDocs(collection(db, PRODUCTS_COLLECTION));
+    const querySnapshot = await getDocsFromServer(collection(db, PRODUCTS_COLLECTION));
     const items: Product[] = [];
     querySnapshot.forEach((docSnap) => {
       items.push(docSnap.data() as Product);

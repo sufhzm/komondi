@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Analytics } from '@vercel/analytics/react';
 import { Header } from './components/Header';
 import { Footer } from './components/Footer';
 import { HomeView } from './components/HomeView';
@@ -100,11 +101,23 @@ export default function App() {
 
   useEffect(() => {
     updateOrdersCount();
-    fetchProductsFromFirestore().then(cloudProducts => {
-      if (cloudProducts && cloudProducts.length > 0) {
-        setProducts([...cloudProducts]);
-      }
-    }).finally(() => setIsProductsLoading(false));
+    const loadCloudProducts = () => {
+      fetchProductsFromFirestore().then(cloudProducts => {
+        if (cloudProducts && cloudProducts.length > 0) {
+          setProducts([...cloudProducts]);
+        }
+      }).finally(() => setIsProductsLoading(false));
+    };
+    loadCloudProducts();
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') loadCloudProducts();
+    };
+    window.addEventListener('focus', loadCloudProducts);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      window.removeEventListener('focus', loadCloudProducts);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
   }, []);
 
   const updateOrdersCount = () => {
@@ -260,6 +273,8 @@ export default function App() {
 
       {/* Floating WhatsApp quick contact */}
       <WhatsAppButton />
+
+      <Analytics />
 
     </div>
   );
