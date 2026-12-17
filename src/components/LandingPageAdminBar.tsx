@@ -137,7 +137,8 @@ export const LandingPageAdminBar: React.FC<LandingPageAdminBarProps> = ({ onNavi
   };
 
   const handleRemoveSecondaryImage = (index: number) => {
-    setSecondaryImages(secondaryImages.filter((_, i) => i !== index));
+    const remaining = secondaryImages.filter((_, i) => i !== index);
+    setSecondaryImages(remaining.length > 0 ? remaining : ['']);
   };
 
   const handleMoveSecondaryImage = (index: number, direction: 'up' | 'down') => {
@@ -925,9 +926,9 @@ export const LandingPageAdminBar: React.FC<LandingPageAdminBarProps> = ({ onNavi
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {/* Secondary Images List */}
-                  <div className="space-y-2">
+                  <div className="min-w-0 space-y-2">
                     <span className="block text-[11px] font-bold text-slate-400">روابط الصور الفرعية المضافة:</span>
-                    <div className="space-y-2 max-h-[180px] overflow-y-auto pr-1">
+                    <div className="space-y-2 max-h-[180px] overflow-y-auto overflow-x-hidden pr-1">
                       {secondaryImages.map((imgUrl, idx) => (
                         <div
                           key={idx}
@@ -952,7 +953,7 @@ export const LandingPageAdminBar: React.FC<LandingPageAdminBarProps> = ({ onNavi
                           onDragEnd={() => {
                             setDraggedIndex(null);
                           }}
-                          className={`flex items-center gap-1.5 p-1 rounded-xl transition-all ${
+                          className={`flex w-full min-w-0 items-center gap-1.5 p-1 rounded-xl transition-all ${
                             draggedIndex === idx ? 'bg-gold-600/20 border border-dashed border-gold-500 scale-[1.01]' : 'border border-transparent'
                           }`}
                         >
@@ -989,7 +990,7 @@ export const LandingPageAdminBar: React.FC<LandingPageAdminBarProps> = ({ onNavi
                             onChange={(e) => handleUpdateSecondaryImage(idx, e.target.value)}
                             placeholder={`رابط الصورة الفرعية ${idx + 1} (https://... أو /media/...)`}
                             dir="ltr"
-                            className={`flex-1 bg-slate-900 border rounded-lg px-2.5 py-1.5 text-xs text-white focus:border-gold-500 focus:outline-none font-mono ${
+                            className={`min-w-0 flex-1 bg-slate-900 border rounded-lg px-2.5 py-1.5 text-xs text-white focus:border-gold-500 focus:outline-none font-mono ${
                               brokenAdminImageUrls.includes(imgUrl) ? 'border-rose-500' : 'border-slate-800'
                             }`}
                           />
@@ -1018,15 +1019,15 @@ export const LandingPageAdminBar: React.FC<LandingPageAdminBarProps> = ({ onNavi
                               />
                             </span>
                           )}
-                          {secondaryImages.length > 1 && (
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveSecondaryImage(idx)}
-                              className="p-1.5 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 rounded-lg border border-rose-500/20 transition shrink-0"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveSecondaryImage(idx)}
+                            title="حذف هذه الصورة"
+                            aria-label={`حذف الصورة الفرعية ${idx + 1}`}
+                            className="p-1.5 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 rounded-lg border border-rose-500/20 transition shrink-0"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
                         </div>
                       ))}
                     </div>
